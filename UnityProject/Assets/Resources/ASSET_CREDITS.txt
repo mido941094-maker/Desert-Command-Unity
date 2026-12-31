@@ -1,0 +1,34 @@
+DESERT COMMAND — THIRD-PARTY ART
+
+Models: vinish.dev — Creative Commons Attribution 4.0 (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Heavy Battle Tank; Self-Propelled Cannon; Rocket Launcher Truck; Anti-Aircraft Tank:
+https://vinish.dev/free-3d-models/premium-tanks
+Adapted to lower-detail mobile scenes; animation paths reassigned; game scale and faction camouflage adjusted.
+
+8x8 Armoured Carrier:
+https://vinish.dev/free-3d-models/military-vehicles
+
+Desert Soldier:
+https://vinish.dev/free-3d-models/soldiers
+
+Canard Delta Fighter; Multirole Fighter; Faceted Stealth Jet:
+https://vinish.dev/free-3d-models/fighter-jets
+
+Container Command Post; Prefab Barracks; Aircraft Shelter; Ammunition Bunker; Base Helipad; Fuel Storage Tank:
+https://vinish.dev/free-3d-models/military-base-kit
+
+Small Workshop:
+https://vinish.dev/free-3d-models/factories-and-warehouses
+
+Diesel Power Station:
+https://vinish.dev/free-3d-models/power-plants
+
+These original generic models have been resized, some recoloured and assembled into a fictional game. No real-world military capability is simulated.
+
+Dry Ground Rocks — Poly Haven, CC0 1.0:
+https://polyhaven.com/a/dry_ground_rocks
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Original Desert Command assets: defence turrets, flags, camouflage, particle textures, and original sound effects from the prior Godot edition.
