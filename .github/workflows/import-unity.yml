@@ -1,0 +1,33 @@
+name: Import Unity Project
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/import-unity.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  import-project:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract Unity project
+        run: |
+          mkdir -p UnityProject
+          unzip -o Desert-Command-Unity-v0.5.zip -d UnityProject
+          test -d UnityProject/Assets
+          test -d UnityProject/ProjectSettings
+          test -d UnityProject/Packages
+
+      - name: Save project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add UnityProject
+          git diff --cached --quiet || git commit -m "Import Unity project"
+          git push origin main
