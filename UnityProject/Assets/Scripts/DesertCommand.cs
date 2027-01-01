@@ -1,3 +1,4 @@
+// FIX857 - Terrain color correction
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -854,7 +855,7 @@ Layer("Terrain",groundMat,0);
 var tex=new Texture2D(512,512,TextureFormat.RGBA32,true);var pixels=new Color32[512*512];
 for(int y=0;y<512;y++)for(int x=0;x<512;x++){
 float n=.58f*Mathf.PerlinNoise(x*.047f,y*.047f)+.29f*Mathf.PerlinNoise(x*.137f,y*.137f)+.13f*Mathf.PerlinNoise(x*.55f,y*.55f);
-var tint=arena==0?Color.Lerp(new Color(.39f,.24f,.13f),new Color(.99f,.79f,.51f),n):arena==1?Color.Lerp(new Color(.13f,.27f,.12f),new Color(.82f,.72f,.33f),n):Color.Lerp(ash,concrete,n);
+var tint=arena==0?Color.Lerp(new Color(.39f,.24f,.13f),new Color(.99f,.79f,.51f),n):arena==1?Color.Lerp(new Color(.13f,.27f,.12f),new Color(.82f,.72f,.33f),n):Color.Lerp(ash.color,concrete.color,n);
 tint.a=.15f+Mathf.Abs(n-.5f)*1.25f;pixels[x+y*512]=tint;}
 tex.SetPixels32(pixels);tex.Apply();
 var veil=new Material(fxMat);veil.SetTexture("_BaseMap",tex);veil.renderQueue=2950;Layer("Soil variation",veil,.009f);
