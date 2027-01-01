@@ -1,4 +1,4 @@
-// DESERT COMMAND V8 - FOUR HANGARS
+// DESERT COMMAND V9 - SALVO 12
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,11 +47,11 @@ static readonly Color[] TeamColors=new Color[3];
             public Kind Kind; public Spec D; public GameObject Root, Visual; public int Team; public float HP, Cooldown, BuildLeft, Repath, Dust;
             public Vector3 Goal; public bool Ordered, Dead, Moving; public Actor Target; public List<Vector3> Route=new List<Vector3>(); public int Waypoint;
             public Transform Turret, Radar; public Transform[] Wheels=Array.Empty<Transform>(); public LineRenderer Ring;
- public AudioSource loop;public Vector3 previous;public bool initialized,opening;public Transform frame,beam;public Transform rotor,tail;public bool seen,bombard;public Vector3 center;public float guard;public LineRenderer zone;public int bay=-1;public float angle;public Transform[] doors=new Transform[4];public Actor runway;public Renderer[] roof;public Actor home,worker;public Transform gate,gun;public Vector3 muzzle,rally;public float exit,smoke,kick,phase,track;public int flight,ammo=4;public Vector3 Pos=>Root.transform.position;
-            public Quaternion TurretBase; public Animator Animator; public AnimationClip Idle, Walk; public PlayableGraph Graph; public bool WalkPlaying;
+ public AudioSource loop;public Vector3 previous;public bool initialized,opening;public Transform frame,beam;public Transform rotor,tail;public bool seen,bombard;public Vector3 center;public float guard;public LineRenderer zone;public int bay=-1;public float angle;public Transform[] doors=new Transform[4];public Transform rack,blade,pack;public int portIndex;public Vector3 salvoPoint,rest;public int salvo;public Actor coverTank,coverThreat;public float assess,holdOff;public bool seeking;public Actor requested;public bool direct;public float drive;public float nextTube,lift,alert;public Quaternion neutral;public Actor runway;public Renderer[] roof;public Actor home,worker;public Transform gate,gun;public Vector3 muzzle,rally;public float exit,smoke,kick,phase,track;public int flight,ammo=4;public Vector3 Pos=>Root.transform.position;
+            public Quaternion TurretBase; public Animator Animator; public AnimationClip Idle, Walk,run;public AnimationMixerPlayable mix;public float gait,aim,firing;public Transform weapon;public Transform[] arms; public PlayableGraph Graph; public bool WalkPlaying;
         }
         sealed class Order { public Actor Producer; public Kind Kind; public float Left; }
-        sealed class Shot {public ParticleSystem plume;public Vector3 prevSmoke;public Actor source; public bool rocket;public float smoke; public GameObject Root; public Vector3 Start, End; public Actor Target; public int Team; public float Damage,Splash,Arc,Travel,T; }
+        sealed class Shot {public Transform flare;public Vector3 launch;public bool interceptor;public ParticleSystem plume;public Vector3 prevSmoke;public Actor source; public bool rocket;public float smoke; public GameObject Root; public Vector3 Start, End; public Actor Target; public int Team; public float Damage,Splash,Arc,Travel,T; }
         readonly List<Actor> actors=new List<Actor>(); readonly List<Actor> selected=new List<Actor>(); readonly List<Order> queues=new List<Order>(); readonly List<Shot> shots=new List<Shot>();
         readonly Dictionary<string,GameObject> models=new Dictionary<string,GameObject>();
         readonly Dictionary<string,Material> painted=new Dictionary<string,Material>();
@@ -81,7 +81,7 @@ static readonly Color[] TeamColors=new Color[3];
             if(!solid)solid=new Material(Shader.Find("Universal Render Pipeline/Lit"));
             if(!fxMat)fxMat=new Material(Resources.Load<Material>("Materials/Ghost")??solid);if(!ringMat)ringMat=new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             cam=new GameObject("RTS Camera").AddComponent<Camera>();cam.tag="MainCamera";cam.orthographic=true;cam.nearClipPlane=.2f;cam.farClipPlane=260;cam.backgroundColor=new Color(.60f,.66f,.67f);cam.clearFlags=CameraClearFlags.SolidColor;cam.allowHDR=true;cam.gameObject.AddComponent<AudioListener>();
-            sun=new GameObject("Desert sun").AddComponent<Light>();sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(47,-37,0);sun.color=new Color(1,.92f,.78f);sun.intensity=1.2f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.82f;sun.shadowNormalBias=.32f;
+            sun=new GameObject("Desert sun").AddComponent<Light>();sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(38,-42,0);sun.color=new Color(1,.92f,.78f);sun.intensity=1.2f;sun.shadows=LightShadows.Soft;sun.shadowStrength=.82f;sun.shadowNormalBias=.32f;
             RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.56f,.63f,.7f);RenderSettings.ambientEquatorColor=new Color(.48f,.45f,.39f);RenderSettings.ambientGroundColor=new Color(.28f,.25f,.20f);RenderSettings.ambientIntensity=1.0f;
             uiAudio=gameObject.AddComponent<AudioSource>();uiAudio.spatialBlend=0;
  Preferences();InitMedia();rubber=ColorMat(new Color(.072f,.065f,.052f));Catalog();Troops();SmokeTexture();for(int j=0;j<3;j++){skins[j]=ColorMat(CamoTints[j]);skins[j].mainTexture=camo[j];}UpdateCamera();
@@ -123,11 +123,14 @@ int Faction(int t)=>army[t];
         GameObject Visual(Kind k,int team,Transform parent,bool preview=false){
             if(k==Kind.Airfield){var port=new GameObject("Air base");port.transform.SetParent(parent,false);Airport(port.transform,null);return port;}
 if(Role(k)==Kind.APC&&!Jeep(k))return Carrier(k,team,parent);
-if(Jeep(k))return JeepModel(k,team,parent);if(k==Kind.Intel||Defs[k].Air&&!new[]{"Rafale","F-35I","F-22"}.Contains(Defs[k].Name))return Special(k,team,parent);Spec d=Defs[k];var prefab=GetModel(ModelName(k,team));if(!prefab)throw new InvalidOperationException("Missing model "+ModelName(k,team));
+if(Role(k)==Kind.FixedAA)return Battery(k,team,parent);if(k==Kind.Builder||Role(k)==Kind.Rocket)return Rig(k,team,parent);
+if(Defs[k].Air&&!Heli(k))return Jet(k,team,parent);
+if(Jeep(k))return JeepModel(k,team,parent);if(k==Kind.Intel||Heli(k))return Special(k,team,parent);Spec d=Defs[k];var prefab=GetModel(ModelName(k,team));if(!prefab)throw new InvalidOperationException("Missing model "+ModelName(k,team));
             var wrapper=new GameObject(d.Name+" model");wrapper.transform.SetParent(parent,false);
             var g=Instantiate(prefab,wrapper.transform,false);g.transform.localPosition=Vector3.zero;g.transform.localRotation=Quaternion.identity;
             foreach(var t in g.GetComponentsInChildren<Transform>(true)){
                 string n=t.name.ToLowerInvariant();
+if(n.StartsWith("roadwheel")||n.StartsWith("wheel_")){t.localScale*=.91f;var wp=t.localPosition;wp.x*=.94f;t.localPosition=wp;}
                 if(n.Contains("flash")||n.Contains("smoke")||n.Contains("flame")||n.StartsWith("blast")) t.gameObject.SetActive(false);
             }
             foreach(var col in g.GetComponentsInChildren<Collider>(true))col.enabled=false;
@@ -147,7 +150,7 @@ if(!preview)foreach(var r in g.GetComponentsInChildren<Renderer>()){
  c.a=1;if(armor)c=Color.Lerp(c,CamoTints[Faction(team)],.38f);
  m.SetColor("_BaseColor",c);m.SetFloat("_Cull",0);m.doubleSidedGI=true;m.renderQueue=2000;
  var tex=old.HasProperty("baseColorTexture")?old.GetTexture("baseColorTexture"):old.HasProperty("_BaseMap")?old.GetTexture("_BaseMap"):null;
- if(armor&&!d.Building&&!Foot(k)&&camo[Faction(team)]){tex=camo[Faction(team)];m.SetColor("_BaseColor",CamoTints[Faction(team)]);}if(tex)m.SetTexture("_BaseMap",tex);painted[id]=m;}
+ if(armor&&!d.Building&&(!Foot(k)||n.Contains("camo"))&&camo[Faction(team)]){tex=camo[Faction(team)];m.SetColor("_BaseColor",CamoTints[Faction(team)]);}if(tex)m.SetTexture("_BaseMap",tex);painted[id]=m;}
  ms[i]=m;}
  r.sharedMaterials=ms;r.shadowCastingMode=ShadowCastingMode.On;r.enabled=true;
 }
@@ -158,24 +161,79 @@ Tune(wrapper,k,team);return wrapper;}
             a.Visual=Visual(kind,team,root.transform); a.Turret=FindNamed(a.Visual,"Turret")??FindNamed(a.Visual,"Launcher_Base")??FindNamed(a.Visual,"AATurret")??FindNamed(a.Visual,"DefenseTurret");
             if(a.Turret)a.TurretBase=a.Turret.localRotation;
             a.Radar=FindNamed(a.Visual,"Search_Radar");a.Wheels=a.Visual.GetComponentsInChildren<Transform>(false).Where(t=>t.name.StartsWith("Wheel_",StringComparison.OrdinalIgnoreCase)||t.name.StartsWith("Roadwheel",StringComparison.OrdinalIgnoreCase)).ToArray();
-            if(Foot(kind)){a.Animator=a.Visual.GetComponentInChildren<Animator>();var clips=Resources.LoadAll<AnimationClip>("Models/infantry");a.Idle=clips.FirstOrDefault(c=>c.name.IndexOf("Idle",StringComparison.OrdinalIgnoreCase)>=0);a.Walk=clips.FirstOrDefault(c=>c.name.IndexOf("Walk",StringComparison.OrdinalIgnoreCase)>=0);PlayInfantry(a,false,true);}
+            if(Foot(kind)){a.Animator=a.Visual.GetComponentInChildren<Animator>();var clips=Resources.LoadAll<AnimationClip>("Models/infantry");a.Idle=clips.FirstOrDefault(c=>c.name.IndexOf("Idle",StringComparison.OrdinalIgnoreCase)>=0);a.Walk=clips.FirstOrDefault(c=>c.name.IndexOf("Walk",StringComparison.OrdinalIgnoreCase)>=0);a.run=clips.FirstOrDefault(c=>c.name.IndexOf("Run",StringComparison.OrdinalIgnoreCase)>=0);PlayInfantry(a,false,true);}
             a.Ring=MakeRing(root.transform,d.Radius,TeamColors[team]);a.Ring.enabled=false;
 Customize(a);
-if(Foot(kind))Gear(kind,team,root.transform);
+if(Foot(kind)){Gear(kind,team,root.transform);a.weapon=FindNamed(root,"Personal weapon");a.arms=new[]{FindNamed(root,"UpperArm_L"),FindNamed(root,"UpperArm_R")};}
 a.rally=point+Vector3.back*(kind==Kind.Airfield?65:18);
-a.gun=FindNamed(a.Visual,"Main_Gun");if(a.gun)a.muzzle=a.gun.localPosition;
+a.gun=FindNamed(a.Visual,"Main_Gun");if(a.gun){a.muzzle=a.gun.localPosition;a.neutral=a.gun.localRotation;}
+a.pack=FindNamed(a.Visual,"Canisters");a.rack=FindNamed(a.Visual,"Elevation");if(a.rack)a.rest=a.rack.localPosition;a.blade=FindNamed(a.Visual,"Blade");
 if(d.Building){AddFlag(root.transform,team,d.Size);Structure(a);}
-else {if(kind==Kind.Builder)Block(root.transform,0,1,-2,4,1,.35f,amber);
-var tag=Block(root.transform,0,Foot(kind)?2:2.5f,0,1,.06f,.65f,FlagMat(team));tag.name="Insignia";}
+else {
+var tag=Block(root.transform,0,Foot(kind)?1.77f:2.5f,0,Foot(kind)?.16f:1,.032f,Foot(kind)?.096f:.65f,FlagMat(team));tag.name="Insignia";}
 if(constructing){Scaffold(a);if(Hostile(0,a.Team)&&!Sight(point)){root.SetActive(false);a.frame.gameObject.SetActive(false);}a.HP=d.HP*.25f;root.transform.localScale=new Vector3(1,.05f,1);}
             actors.Add(a);if(d.Building)RebuildGrid();return a;
         }
         void PlayInfantry(Actor a,bool walking,bool force=false){
-            if(!a.Animator||(!force&&a.WalkPlaying==walking))return;var clip=walking?a.Walk:a.Idle;if(!clip)return;
-            if(a.Graph.IsValid())a.Graph.Destroy();a.Graph=PlayableGraph.Create("Infantry motion");a.Graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            var playable=AnimationClipPlayable.Create(a.Graph,clip);playable.SetApplyFootIK(false);var output=AnimationPlayableOutput.Create(a.Graph,"Infantry",a.Animator);output.SetSourcePlayable(playable);a.Graph.Play();a.WalkPlaying=walking;
-        }
-        LineRenderer MakeRing(Transform t,float radius,Color c){
+a.WalkPlaying=walking;
+if(!a.Animator||a.Graph.IsValid()||!a.Idle)return;
+a.Animator.applyRootMotion=false;
+a.Graph=PlayableGraph.Create("Infantry motion");a.Graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+a.mix=AnimationMixerPlayable.Create(a.Graph,3);
+var output=AnimationPlayableOutput.Create(a.Graph,"Infantry",a.Animator);output.SetSourcePlayable(a.mix);
+var motions=new[]{a.Idle,a.Walk?a.Walk:a.Idle,a.run?a.run:a.Walk?a.Walk:a.Idle};
+for(int i=0;i<3;i++){
+var playable=AnimationClipPlayable.Create(a.Graph,motions[i]);playable.SetApplyFootIK(false);playable.SetSpeed(i==2?1.35:1);
+a.Graph.Connect(playable,0,a.mix,i);a.mix.SetInputWeight(i,i==0?1f:0f);}
+a.Graph.Play();}
+void LateUpdate(){
+if(!started)return;
+foreach(var a in actors){
+if(a.Dead||!Foot(a.Kind)||!a.Root.activeInHierarchy)continue;
+float dt=paused||ended?0:Time.deltaTime;
+if(a.Graph.IsValid()){
+float stride=Mathf.InverseLerp(2,6,a.drive);
+a.gait=Mathf.MoveTowards(a.gait,a.WalkPlaying?1+stride:0,dt*8);
+for(int i=0;i<3;i++){
+var input=a.mix.GetInput(i);
+input.SetSpeed(dt==0?0:i==2?1.45:1);
+a.mix.SetInputWeight(i,Mathf.Clamp01(1-Mathf.Abs(a.gait-i)));}}
+if(!a.weapon)continue;
+a.aim=Mathf.MoveTowards(a.aim,time<a.firing?1:0,dt*8);
+a.weapon.localRotation=Quaternion.Euler(Mathf.Lerp(28,-3,a.aim),0,0);
+a.weapon.localPosition=new Vector3(.125f,.02f+a.aim*.112f,.18f-Mathf.Max(0,a.firing-time-.46f)*.46f);
+for(int i=0;i<2;i++){
+var arm=a.arms[i];if(!arm||arm.childCount==0)continue;
+var elbow=arm.GetChild(0);if(elbow.childCount==0)continue;
+var hand=elbow.GetChild(0);
+Vector3 grip=a.weapon.TransformPoint(new Vector3(i==0?-.039f:.032f,-.04f,i==0?.44f:.13f));
+Vector3 bend=(arm.position+grip)*.5f+a.Root.transform.TransformVector(new Vector3(i==0?-.13f:.14f,-.18f,-.095f));
+arm.rotation=Quaternion.FromToRotation(elbow.position-arm.position,bend-arm.position)*arm.rotation;
+elbow.rotation=Quaternion.FromToRotation(hand.position-elbow.position,grip-elbow.position)*elbow.rotation;}}}
+void Gear(Kind kind,int team,Transform gear){
+var body=FindNamed(gear.gameObject,"Chest");var head=FindNamed(gear.gameObject,"Head");
+if(!body)body=Joint(gear,"Chest",0,1.258f,0);if(!head)head=Joint(gear,"Head",0,1.59f,0);
+bool special=!Missile(kind)&&kind!=Kind.Infantry;
+var kit=skins[army[team]];
+Primitive(PrimitiveType.Sphere,head,new Vector3(0,.109f,0),new Vector3(.316f,.22f,.334f),special?rubber:kit);
+Block(head,0,.104f,.117f,.29f,.039f,.152f,steel);
+if(special)Block(head,0,.059f,.133f,.238f,.07f,.043f,glass);
+Block(body,0,-.053f,-.18f,.323f,.418f,.184f,kit);
+for(int d=-1;d<=1;d++)Block(body,d*.112f,-.12f,.132f,.1f,.155f,.077f,steel);
+foreach(int d in new[]{-1,1})Block(body,d*.121f,.069f,.111f,.055f,.245f,.05f,kit);
+Block(body,-.173f,.133f,-.182f,.019f,.342f,.019f,ash);
+var weapon=Joint(body,"Personal weapon",.125f,.02f,.18f);
+Block(weapon,0,0,.23f,.064f,.082f,.53f,rubber);
+Block(weapon,0,0,.622f,.026f,.029f,.312f,steel);
+Block(weapon,0,-.106f,.247f,.044f,.164f,.069f,ash).transform.localRotation=Quaternion.Euler(-12,0,0);
+Block(weapon,0,.065f,.214f,.036f,.046f,special?.235f:.106f,steel);
+if(Missile(kind)){
+var tube=Joint(body,"Shoulder tube",.225f,.193f,.082f);
+Primitive(PrimitiveType.Cylinder,tube,Vector3.zero,new Vector3(.159f,.736f,.159f),kit).transform.localRotation=Quaternion.Euler(90,0,0);
+foreach(int d in new[]{-1,1})Primitive(PrimitiveType.Cylinder,tube,new Vector3(0,0,d*.685f),new Vector3(.198f,.055f,.198f),rubber).transform.localRotation=Quaternion.Euler(90,0,0);
+if(Defs[kind].AirOnly)Block(tube,0,.102f,.266f,.12f,.127f,.38f,glass);}}
+
+LineRenderer MakeRing(Transform t,float radius,Color c){
             var g=new GameObject("Selection");g.transform.SetParent(t,false);g.transform.localPosition=new Vector3(0,.10f,0);var r=g.AddComponent<LineRenderer>();r.useWorldSpace=false;r.loop=true;r.positionCount=48;r.widthMultiplier=.075f;r.sharedMaterial=ringMat;r.startColor=r.endColor=c;r.alignment=LineAlignment.View;r.shadowCastingMode=ShadowCastingMode.Off;
             for(int i=0;i<48;i++){float a=i*2*Mathf.PI/48;r.SetPosition(i,new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));}return r;
         }
@@ -212,33 +270,40 @@ for(int i=0;i<end&&parentCell[goal]<0;i++){
  }}
 var result=new List<Vector3>();if(parentCell[goal]<0)return result;
 for(int i=goal;i!=start;i=parentCell[i])result.Add(Point(i));result.Reverse();if(result.Count==0)result.Add(Point(goal));return result;}
-        void SetGoal(Actor a,Vector3 p,bool ordered){if(a.Dead||a.D.Building)return;p.x=Mathf.Clamp(p.x,-Limit,Limit);p.z=Mathf.Clamp(p.z,-Limit,Limit);p.y=a.D.Air?7.5f:0;a.Goal=p;a.Ordered=ordered;a.Waypoint=0;a.Route=a.D.Air?new List<Vector3>{p}:Path(a.Root.transform.position,p);}
-        bool CanTarget(Actor a,Actor b)=>a!=b&&!b.Dead&&(a.D.Range>0||a.Kind==Kind.Airfield)&&(!Hostile(0,a.Team)?Visible(b):true)&&Hostile(a.Team,b.Team)&&(a.D.AirOnly?b.D.Air:!b.D.Air||a.D.CanAir);
+        void SetGoal(Actor a,Vector3 p,bool ordered){if(a.Dead||a.D.Building)return;p.x=Mathf.Clamp(p.x,-Limit,Limit);p.z=Mathf.Clamp(p.z,-Limit,Limit);p.y=a.D.Air?7.5f:0;a.Goal=p;a.Ordered=ordered;if(!ordered||a.Target==null)a.drive=0;a.Waypoint=0;a.Route=a.D.Air?new List<Vector3>{p}:Path(a.Root.transform.position,p);}
+        bool CanTarget(Actor a,Actor b)=>a!=b&&b!=null&&!b.Dead&&(a.D.Range>0||a.Kind==Kind.Airfield)&&(!Hostile(0,a.Team)?Visible(b):true)&&Hostile(a.Team,b.Team)&&(a.D.AirOnly?b.D.Air:!b.D.Air||a.D.CanAir);
         Actor Closest(Actor a,float range){Actor result=null;float best=range;foreach(var b in actors){if(!CanTarget(a,b))continue;float d=FlatDistance(a.Root.transform.position,b.Root.transform.position)-b.D.Radius;if(d<best){best=d;result=b;}}return result;}
         void MoveActor(Actor a,float dt){
             if(a.D.Building)return;var tr=a.Root.transform;Vector3 p=tr.position;
-if(a.Waypoint>=a.Route.Count){a.Ordered=false;if(Foot(a.Kind))PlayInfantry(a,false);return;}
+if(a.Waypoint>=a.Route.Count){a.drive=0;if(a.Target==null)a.Ordered=false;if(Foot(a.Kind))PlayInfantry(a,false);return;}
             Vector3 target=a.Route[a.Waypoint];target.y=p.y;Vector3 delta=target-p;
             if(delta.magnitude<.36f){a.Waypoint++;return;}
             Vector3 direction=delta.normalized;
-            Vector3 step=direction.normalized*Mathf.Min(delta.magnitude,a.D.Speed*dt);step.y=0;var np=p+step;
-            if(!a.D.Air&&blocked[ClampCell(np.x),ClampCell(np.z)]&&!blocked[ClampCell(p.x),ClampCell(p.z)])np=p;
-            np.y=Elev(np.x,np.z);tr.position=np;a.Moving=true;if(direction.sqrMagnitude>.01f){direction.y=0;tr.rotation=Quaternion.RotateTowards(tr.rotation,Quaternion.LookRotation(direction),a.D.Air?95*dt:170*dt);}
-            foreach(var wheel in a.Wheels)wheel.Rotate(Vector3.right,a.D.Speed*dt*70,Space.Self);
-            if(Foot(a.Kind))PlayInfantry(a,true);
+            bool vehicle=!Foot(a.Kind);
+var facing=Quaternion.LookRotation(direction);
+tr.rotation=Quaternion.RotateTowards(tr.rotation,facing,(vehicle?144:360)*dt);
+if(vehicle&&Quaternion.Angle(tr.rotation,facing)>6){a.drive=0;return;}
+a.drive=vehicle?Mathf.MoveTowards(a.drive,a.D.Speed,dt*8):a.D.Speed;
+float roll=Mathf.Min(delta.magnitude,a.drive*dt);
+var np=p+(vehicle?tr.forward:direction)*roll;
+if(blocked[ClampCell(np.x),ClampCell(np.z)]&&!blocked[ClampCell(p.x),ClampCell(p.z)]){a.drive=0;if(time>=a.alert){a.alert=time+.45f;SetGoal(a,a.Goal,a.Ordered);}a.Repath=0;return;}
+np.y=Elev(np.x,np.z);tr.position=np;a.Moving=true;Roll(a,roll);
+if(Foot(a.Kind))PlayInfantry(a,true);
 if(Visible(a))Wake(a,p,tr);
 }
 void Fight(Actor a,float dt){
-            if(a.BuildLeft>0||a.D.Range<=0)return;a.Cooldown-=dt;a.Repath-=dt;if(GroundVolley(a))return;
+            if(a.BuildLeft>0||a.D.Range<=0)return;a.Cooldown-=dt;a.Repath-=dt;if(a.salvo>0){Burst(a,dt);return;}Elevate(a,0,dt);if(GroundVolley(a))return;if(SeekShelter(a,dt))return;
             if(a.Radar)a.Radar.Rotate(Vector3.up,90*dt,Space.Self);
-            if(a.Target!=null&&!CanTarget(a,a.Target)){a.Target=null;a.Ordered=false;}
+            if(a.Target!=null&&!CanTarget(a,a.Target)){
+if(a.direct&&!a.Target.Dead){var last=a.Goal;a.Target=null;SetGoal(a,last,true);}else FinishOrder(a);}
+if(a.direct&&a.Target==null){MoveActor(a,dt);if(!a.Ordered){a.direct=false;a.requested=null;}return;}
 Actor nearby=Closest(a,a.D.Range);
-if(a.guard==0&&a.Target==null&&nearby==null&&!a.Ordered&&!a.D.Building&&a.guard==0)a.Target=Closest(a,a.D.Range+12);
-Actor victim=a.Target!=null&&FlatDistance(a.Pos,a.Target.Pos)<=a.D.Range+a.Target.D.Radius?a.Target:nearby??a.Target;
+if(a.guard==0&&a.Target==null&&nearby==null&&!a.Ordered&&!a.D.Building)a.Target=Closest(a,Mathf.Max(80,a.D.Range+18));
+Actor victim=a.direct?a.Target:a.Target!=null&&FlatDistance(a.Pos,a.Target.Pos)<=a.D.Range+a.Target.D.Radius?a.Target:nearby??a.Target;
             if(victim==null){if(!a.D.Building)MoveActor(a,dt);return;}
             float distance=FlatDistance(a.Root.transform.position,victim.Root.transform.position)-victim.D.Radius;
             if(distance>a.D.Range){
-                if(!a.D.Building){if(a.Target!=null&&a.Repath<=0){a.Repath=3f;Vector3 off=a.Root.transform.position-victim.Root.transform.position;off.y=0;off=off.sqrMagnitude<.1f?Vector3.forward:off.normalized;SetGoal(a,victim.Root.transform.position+off*(a.D.Range*.76f+victim.D.Radius),true);}MoveActor(a,dt);}return;
+                if(!a.D.Building){if(a.Target!=null&&a.Repath<=0){a.Repath=1f;Vector3 off=a.Root.transform.position-victim.Root.transform.position;off.y=0;off=off.sqrMagnitude<.1f?Vector3.forward:off.normalized;SetGoal(a,victim.Root.transform.position+off*(a.D.Range*.76f+victim.D.Radius),true);}MoveActor(a,dt);}return;
             }
             if(a.Ordered&&a.Target==null&&a.Waypoint<a.Route.Count)MoveActor(a,dt);
             if(a.D.Air)MoveActor(a,dt);else if(Foot(a.Kind))PlayInfantry(a,false);
@@ -247,24 +312,55 @@ Actor victim=a.Target!=null&&FlatDistance(a.Pos,a.Target.Pos)<=a.D.Range+a.Targe
                 if(a.Turret){var aim=Quaternion.LookRotation(dir);a.Turret.rotation=Quaternion.RotateTowards(a.Turret.rotation,aim,130*dt);}
                 else if(!a.D.Building&&!a.D.Air)a.Root.transform.rotation=Quaternion.RotateTowards(a.Root.transform.rotation,Quaternion.LookRotation(dir),180*dt);
             }
-            if(a.Cooldown<=0){a.Cooldown=a.D.Reload;Fire(a,victim);}
+            if(Foot(a.Kind))a.firing=time+.58f;if(a.Cooldown<=0)Trigger(a,victim,dt);
         }
-        void Fire(Actor a,Actor b){
+        void Fire(Actor a,Actor b,int tube=-1){
+if(a.Dead||b!=null&&!CanTarget(a,b)||a.D.AirOnly&&(b==null||!b.D.Air))return;
             Vector3 start=a.Root.transform.position+Vector3.up*(a.D.Air? .3f:a.D.Building?2.2f:1.0f);Vector3 end=b==null?a.center+Vector3.up*.2f:b.Root.transform.position+Vector3.up*(b.D.Air? .2f:1.0f);Vector3 dir=(end-start).normalized;start+=dir*(a.D.Building?1.3f:Role(a.Kind)==Kind.Tank?3.85f:a.D.Radius*.85f);
-            var s=new Shot{Team=a.Team,Target=b,Start=start,End=end,Damage=a.D.Damage*(Faction(a.Team)==1&&Role(a.Kind)==Kind.Tank?1.12f:Faction(a.Team)==2&&a.D.Air?1.1f:1),Splash=a.D.Splash,Arc=a.D.Arc,Travel=Mathf.Clamp(Vector3.Distance(start,end)/(a.D.Arc>2?25:62),.12f,1.55f)};
-s.source=a;if(b==null)s.Splash=Mathf.Max(4,s.Splash);s.Damage*=tech[a.Team,a.D.Air||a.D.AirOnly?2:1]?1.28f:1;s.rocket=a.D.Air||a.D.AirOnly||Role(a.Kind)==Kind.Rocket||Missile(a.Kind);
-s.Root=Primitive(PrimitiveType.Sphere,battle.transform,start,new Vector3(.23f,.23f,1.3f),fire);if(s.rocket){s.prevSmoke=start;var shell=Block(s.Root.transform,0,0,.57f,.95f,.95f,1.16f,concrete);Block(shell.transform,0,0,-.32f,2.35f,.15f,.29f,steel);}shots.Add(s);a.kick=.24f;
-if(Near(start)&&Visible(a)){Flash(start,Foot(a.Kind)&&!s.rocket? .35f:1.8f);Puff(start,dust,2,1,8);Cue(s.rocket?a.D.Air?5:8:Foot(a.Kind)?2:Role(a.Kind)==Kind.Artillery?15:Role(a.Kind)==Kind.APC?9:0,start,.59f);}
+            if(tube>=0){
+var port=a.rack.Find("Tube"+tube);start=port.position+port.forward*.17f;
+float phi=tube*2.4f;end=a.salvoPoint+new Vector3(Mathf.Cos(phi),0,Mathf.Sin(phi))*Mathf.Sqrt(tube)*1.65f;
+end.y=Elev(end.x,end.z)+.25f;
+if(Visible(a)&&Near(start)){var rear=port.position-port.forward*3.28f;Puff(rear,new Color(1,.54f,.18f),1,.19f,5);
+Puff(rear-port.forward*.65f,dust,2.7f,1.7f,7);Puff(rear-port.forward*1.35f,Color.gray,2,1.1f,5);}}
+else if(a.gun&&(Role(a.Kind)==Kind.Tank||Role(a.Kind)==Kind.Artillery)){
+var tip=FindNamed(a.Visual,"Main_Gun_Flash");start=tip?tip.position:a.gun.position+a.gun.forward*3.4f;}
+if(a.D.Air){var aircraft=a.Root.transform;start=aircraft.TransformPoint(new Vector3((a.ammo%2==0?1:-1)*(Heli(a.Kind)?1.69f:2.12f),Heli(a.Kind)?.88f:.69f,-.36f));}
+if(a.weapon){a.firing=time+.58f;var tubeMount=FindNamed(a.Visual,"Shoulder tube");start=tubeMount?tubeMount.TransformPoint(new Vector3(0,0,.76f)):a.weapon.TransformPoint(new Vector3(0,0,.78f));}
+if(a.coverTank!=null&&!a.coverTank.Dead&&b!=null&&Shields(a,a.coverTank,b.Pos)){
+var lateral=Vector3.Cross(Vector3.up,dir).normalized;
+start+=lateral*(Vector3.Dot(lateral,a.Pos-a.coverTank.Pos)<0?-.37f:.37f);}
+if(a.pack){
+int count=a.D.Name=="Patriot"?4:a.D.Name=="Iron Dome"?20:6;
+var socket=a.pack.Find("Port"+(a.portIndex++%count));start=socket.position;
+if(Near(start)&&Visible(a)){Puff(start-a.pack.forward*4.1f,dust,3,1.85f,12);Puff(start,Color.gray,1.6f,1.44f,6);}}
+var s=new Shot{Team=a.Team,Target=b,Start=start,End=end,Damage=a.D.Damage*(Faction(a.Team)==1&&Role(a.Kind)==Kind.Tank?1.12f:Faction(a.Team)==2&&a.D.Air?1.1f:1),Splash=a.D.Splash,Arc=a.D.Arc,Travel=Mathf.Clamp(Vector3.Distance(start,end)/(a.D.Arc>2?25:62),.12f,1.55f)};
+if(tube>=0){s.Damage*=.59f;s.Arc=Mathf.Clamp(FlatDistance(start,end)*.23f,5,29);s.Travel=Mathf.Clamp(FlatDistance(start,end)/49,.55f,3);s.Splash=6;}s.source=a;if(b==null)s.Splash=Mathf.Max(4,s.Splash);s.Damage*=tech[a.Team,a.D.Air||a.D.AirOnly?2:1]?1.28f:1;s.rocket=a.D.Air||a.D.AirOnly||Role(a.Kind)==Kind.Rocket||Missile(a.Kind);
+s.interceptor=a.pack!=null;
+if(s.interceptor){s.Travel=Mathf.Clamp(Vector3.Distance(start,end)/37,.58f,2.19f);s.Arc=0;}
+s.launch=s.interceptor?a.pack.forward:a.D.Air?a.Root.transform.forward:dir;
+if(s.rocket){s.Root=MissileBody(s,tube>=0?a.rack.forward:s.launch);s.Root.SetActive(Sight(start));if(a.D.Air)s.Travel=Mathf.Clamp(Vector3.Distance(start,end)/44,.45f,2.3f);}
+else s.Root=Primitive(PrimitiveType.Sphere,battle.transform,start,Foot(a.Kind)?new Vector3(.069f,.069f,.72f):new Vector3(.155f,.155f,.96f),fire);
+shots.Add(s);a.kick=.24f;if(b!=null)Support(b,a);
+if(Near(start)&&Visible(a)){if(!a.D.Air){Flash(start,Foot(a.Kind)?.35f:s.rocket?.64f:1.47f);Puff(start,dust,1.8f,1,7);}else Puff(start,new Color(.69f,.68f,.63f,.46f),.55f,.32f,3);Cue(s.rocket?a.D.Air?5:8:Foot(a.Kind)?2:Role(a.Kind)==Kind.Artillery?15:Role(a.Kind)==Kind.APC?9:0,start,.59f);}
 }
         void TickShots(float dt){
-            for(int i=shots.Count-1;i>=0;i--){var s=shots[i];s.T+=dt;float p=Mathf.Clamp01(s.T/s.Travel);if(s.Target!=null&&!s.Target.Dead)s.End=s.Target.Root.transform.position+Vector3.up*.9f;Vector3 next=Vector3.Lerp(s.Start,s.End,p)+Vector3.up*(4*p*(1-p)*s.Arc);if(s.Root){s.Root.SetActive(Sight(next));var dir=next-s.Root.transform.position;s.Root.transform.position=next;if(dir.sqrMagnitude>.0001f)s.Root.transform.rotation=Quaternion.LookRotation(dir);}
-if(s.rocket){if(Sight(next)&&Near(next))Vapor(s,next);else s.prevSmoke=next;}
+            for(int i=shots.Count-1;i>=0;i--){var s=shots[i];if(s.Target!=null&&(!Hostile(s.Team,s.Target.Team)||s.source.D.AirOnly&&(!s.Target.D.Air||s.Target.Dead))){if(s.Root)Destroy(s.Root);shots.RemoveAt(i);continue;}s.T+=dt;float p=Mathf.Clamp01(s.T/s.Travel);if(s.Target!=null&&!s.Target.Dead)s.End=s.Target.Root.transform.position+Vector3.up*.9f;Vector3 next=Vector3.Lerp(s.Start,s.End,p)+Vector3.up*(4*p*(1-p)*s.Arc);if(s.interceptor){
+float u=p*p*.62f+p*.38f;
+var bend=s.Start+s.launch*Mathf.Min(13,Vector3.Distance(s.Start,s.End)*.55f);
+next=Vector3.Lerp(Vector3.Lerp(s.Start,bend,u),Vector3.Lerp(bend,s.End,u),u);}
+if(s.source.D.Air){
+var guide=s.Start+s.launch*Mathf.Min(5,FlatDistance(s.Start,s.End)*.32f)+Vector3.down*.75f;
+float eased=p*(.52f+.48f*p);next=Vector3.Lerp(Vector3.Lerp(s.Start,guide,eased),Vector3.Lerp(guide,s.End,eased),eased);}
+if(s.flare){s.flare.gameObject.SetActive(p<.84f&&(!s.source.D.Air||s.T>.07f));s.flare.localScale=new Vector3(.148f,.148f,.61f+.23f*Mathf.Sin(85*s.T));}
+if(s.Root){s.Root.SetActive(Sight(next));var dir=next-s.Root.transform.position;s.Root.transform.position=next;if(dir.sqrMagnitude>.0001f)s.Root.transform.rotation=Quaternion.LookRotation(dir);}
+if(s.rocket){if(Sight(next)&&Near(next)&&s.Root&&(!s.source.D.Air||s.T>.07f))Vapor(s,s.Root.transform.TransformPoint(new Vector3(0,0,-1.41f)));else s.prevSmoke=next;}
 if(p<1)continue;if(s.Root)Destroy(s.Root);
-                if(s.Target!=null&&!s.Target.Dead){var hit=s.Target;Damage(hit,s.Damage);
-if(!hit.Dead&&!hit.D.Building&&!hit.Ordered&&hit.guard==0&&!s.source.Dead&&CanTarget(hit,s.source)&&FlatDistance(hit.Pos,s.source.Pos)<85){hit.Target=s.source;hit.Repath=0;}}
-                if(s.Splash>0)foreach(var a in actors.ToArray())if(!a.Dead&&Hostile(a.Team,s.Team)&&a!=s.Target&&!a.D.Air&&FlatDistance(a.Root.transform.position,s.End)<s.Splash)Damage(a,s.Damage*.45f);
-if(Near(s.End)&&Sight(s.End)){if(s.Damage>18){Flash(s.End,2.5f);Puff(s.End+Vector3.up,new Color(.22f,.204f,.18f),3,2.6f,9);}Puff(s.End,dust,2.4f,1.4f,10);Sparks(s.End);if(s.Damage>18)Cue(1,s.End,.48f);if(s.Damage>18)Mark(s.End,2,2,Quaternion.identity,scorch,35);}
-if(s.Damage>=25)for(int j=houses.Count-1;j>=0;j--){
+                if(s.Target!=null&&!s.Target.Dead&&Hostile(s.Team,s.Target.Team)){var hit=s.Target;Damage(hit,s.Damage*Shelter(hit,s));
+if(!hit.Dead&&!hit.direct&&!hit.D.Building&&!hit.Ordered&&hit.guard==0&&!s.source.Dead&&CanTarget(hit,s.source)&&FlatDistance(hit.Pos,s.source.Pos)<85){hit.Target=s.source;hit.Repath=0;}}
+                if(s.Splash>0&&!s.source.D.AirOnly)foreach(var a in actors.ToArray())if(!a.Dead&&Hostile(a.Team,s.Team)&&a!=s.Target&&!a.D.Air&&FlatDistance(a.Root.transform.position,s.End)<s.Splash){Damage(a,s.Damage*.45f*Shelter(a,s));if(!a.Dead)Support(a,s.source);}
+if(Near(s.End)&&Sight(s.End)){if(s.Damage>18){if(s.Target==null||!s.Target.Dead)Flash(s.End,2.5f);Puff(s.End+Vector3.up,new Color(.22f,.204f,.18f),3,2.6f,9);}Puff(s.End,dust,2.4f,1.4f,10);Sparks(s.End);if(s.Damage>18)Cue(1,s.End,.48f);if(s.Damage>18&&s.End.y<Elev(s.End.x,s.End.z)+3)Mark(s.End,2,2,Quaternion.identity,scorch,35);}
+if(s.Damage>=25&&!s.source.D.AirOnly&&s.End.y<Elev(s.End.x,s.End.z)+3)for(int j=houses.Count-1;j>=0;j--){
 var wall=houses[j];var center=wall.transform.position;if(FlatDistance(center,s.End)>12)continue;
 houses.RemoveAt(j);center.y=.5f;wall.transform.position=center;wall.transform.localScale=new Vector3(12,1,10);
 wall.transform.Rotate(4,0,6);foreach(var rend in wall.GetComponentsInChildren<Renderer>())rend.sharedMaterial=ash;
@@ -272,7 +368,7 @@ if(Near(center))StartCoroutine(Burn(wall));for(int x=ClampCell(center.x-7);x<=Cl
 shots.RemoveAt(i);}
 }
         void Puff(Vector3 p,Color color,float size,float duration,int count){
-            if(!fxMat||quality==0&&fxCount>18||fxCount>60||battle==null)return;
+            if(!fxMat||quality==0&&fxCount>36||fxCount>110||battle==null)return;
             var g=new GameObject("Combat particles");g.transform.SetParent(battle.transform);g.transform.position=p;var ps=g.AddComponent<ParticleSystem>();ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);var main=ps.main;main.duration=.1f;main.loop=false;main.startLifetime=duration;main.startSpeed=new ParticleSystem.MinMaxCurve(.35f,2);main.startSize=new ParticleSystem.MinMaxCurve(size*.55f,size*1.25f);main.startColor=color;main.startRotation=new ParticleSystem.MinMaxCurve(0,6.28f);
 var growth=ps.sizeOverLifetime;growth.enabled=true;growth.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.EaseInOut(0,.4f,1,1.54f));main.gravityModifier=-.16f;main.maxParticles=count;
             var emission=ps.emission;emission.rateOverTime=0;emission.SetBursts(new[]{new ParticleSystem.Burst(0,(short)count)});var shape=ps.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.25f;var render=ps.GetComponent<ParticleSystemRenderer>();render.sharedMaterial=fxMat;render.renderMode=ParticleSystemRenderMode.Billboard;
@@ -372,17 +468,60 @@ Caption(new Rect(x+906,y+524,230,65),"VOLUME");
 volume=Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(x+42,y+548,690,50),volume,0,100));Caption(new Rect(x+736,y+524,145,65),volume+"%");
 if(GUI.changed||Event.current.type==EventType.MouseUp)ApplyOptions();
 if(Btn(new Rect(x+332,y+612,496,69),"BACK",true)){ApplyOptions();PlayerPrefs.Save();settings=false;}}
+Material alloy;
+GameObject MissileBody(Shot s,Vector3 axis){
+if(!alloy)alloy=ColorMat(new Color(.51f,.56f,.55f));
+var t=Joint(battle.transform,"Guided projectile",0,0,0);t.position=s.Start;
+if(axis.sqrMagnitude>.001f)t.rotation=Quaternion.LookRotation(axis);
+var tube=Joint(t,"Airframe",0,-1,0);
+Form(tube,"Motor casing",alloy,new[]{new Vector4(0,-1.12f,.124f,.124f),new Vector4(0,.63f,.124f,.124f),new Vector4(0,.91f,.105f,.105f)});
+Form(tube,"Seeker",steel,new[]{new Vector4(0,.9f,.106f,.106f),new Vector4(0,1.16f,.065f,.065f),new Vector4(0,1.36f,.003f,.003f)});
+void Ring(float z,float diameter,float h,Material m){
+Primitive(PrimitiveType.Cylinder,t,new Vector3(0,0,z),new Vector3(diameter,h,diameter),m).transform.localRotation=Quaternion.Euler(90,0,0);}
+Ring(.61f,.26f,.058f,amber);Ring(.46f,.258f,.029f,ash);Ring(-1.08f,.282f,.096f,rubber);
+for(int j=0;j<4;j++){
+var root=Joint(t,"Stabilizer",0,0,0);root.localRotation=Quaternion.Euler(0,0,45+j*90);
+Block(root,.227f,0,-.86f,.34f,.037f,.36f,steel).transform.localRotation=Quaternion.Euler(0,32,0);
+Block(root,.158f,0,.26f,.17f,.026f,.21f,steel).transform.localRotation=Quaternion.Euler(0,26,0);}
+s.flare=Primitive(PrimitiveType.Sphere,t,new Vector3(0,0,-1.43f),new Vector3(.154f,.154f,.62f),fire).transform;
+t.localScale=Vector3.one*(s.source.D.Air?Heli(s.source.Kind)?.79f:1:s.interceptor?1.23f:s.source.rack?1.13f:.73f);
+s.prevSmoke=t.TransformPoint(new Vector3(0,0,-1.24f));return t.gameObject;}
+Dictionary<string,Texture2D> symbols=new Dictionary<string,Texture2D>();
+Texture2D Symbol(Actor u){
+var k=u.Kind;
+string name=Foot(k)?u.D.AirOnly?"manAA":Missile(k)?"manAT":k==Kind.Infantry?"man":"elite":Heli(k)?"heli":u.D.Air?"jet":Jeep(k)?Missile(k)?"tow":"jeep":Role(k).ToString();
+if(symbols.TryGetValue(name,out var cached))return cached;
+var tex=new Texture2D(64,48,TextureFormat.RGBA32,false);var pix=new Color32[64*48];
+void Line(float x,float y,float X,float Y,float radius,bool hole=false){
+var start=new Vector2(x,y);var path=new Vector2(X-x,Y-y);
+for(int j=0;j<48;j++)for(int i=0;i<64;i++){
+var delta=new Vector2(i,j)-start;float d=(delta-path*Mathf.Clamp01(Vector2.Dot(delta,path)/Mathf.Max(.01f,path.sqrMagnitude))).magnitude;
+if(d<=radius)pix[i+j*64]=hole?new Color32(10,19,22,255):new Color32(247,242,213,255);}}
+if(Foot(k)){
+Line(25,36,25,35,8);Line(18,36,32,36,3);Line(25,26,25,17,6);Line(23,18,15,6,3);Line(27,18,36,6,3);
+Line(13,18,34,22,3);Line(34,22,49,30,2);
+if(Missile(k))Line(15,26,52,u.D.AirOnly?43:30,4);
+if(name=="elite"){Line(40,40,54,40,2);Line(47,34,47,46,2);}}
+else if(name=="jet"){Line(32,5,32,41,4);foreach(int d in new[]{-1,1}){Line(32,29,32+d*24,14,3);Line(32,22,32+d*17,16,4);Line(32,11,32+d*11,5,2);}}
+else if(name=="heli"){Line(7,42,45,42,2);Line(26,40,26,29,2);Line(17,23,30,23,9);Line(31,23,56,29,3);Line(55,24,55,37,2);Line(13,8,38,8,2);Line(24,8,24,15,2);}
+else{
+bool truck=name=="jeep"||name=="tow"||name=="APC";
+if(truck){for(int j=0;j<(name=="APC"?4:2);j++)Line(12+j*(name=="APC"?13:36),9,12+j*(name=="APC"?13:36),9,5);}
+else{Line(11,10,42,10,6);Line(11,10,42,10,2,true);}
+Line(9,19,truck?52:44,19,5);
+switch(name){
+case "Builder":Line(15,22,15,37,4);Line(15,37,29,37,4);Line(29,37,29,22,4);Line(52,26,57,6,4);Line(35,18,53,11,2);break;
+case "Rocket":Line(12,27,41,40,6);Line(12,27,41,40,1,true);break;
+case "MobileAA":Line(21,22,37,42,2);Line(31,22,47,42,2);Line(8,40,16,32,3);break;
+case "Artillery":Line(15,26,28,26,5);Line(26,27,58,43,3);break;
+case "tow":case "jeep":case "APC":Line(16,26,34,26,5);Line(26,30,26,37,2);Line(22,37,44,37,name=="tow"?4:2);break;
+default:Line(19,28,31,28,6);Line(27,29,60,29,2);break;}}
+tex.SetPixels32(pix);tex.Apply(false,true);symbols[name]=tex;return tex;}
 void Badge(Actor u,float x,float y){
-if(u.D.Building||y<128||x<0||x>SW||y>SH)return;
-float top=y-34;
-Box(new Rect(x-15,top,30,31),new Color(.03f,.05f,.06f,.92f));Box(new Rect(x-15,top,30,4),TeamColors[u.Team]);
-void Ink(float a,float b,float w,float h)=>Box(new Rect(x+a,top+b,w,h),Color.white);
-if(Foot(u.Kind)){Ink(-3,7,6,6);Ink(-6,15,12,6);Ink(-3,21,6,6);if(Missile(u.Kind))Ink(7,9,3,18);}
-else if(u.D.Air){Ink(-2,7,4,20);Ink(-11,14,22,4);Ink(-6,24,12,2);if(Heli(u.Kind))Ink(-10,9,20,2);}
-else if(u.Kind==Kind.Builder){Ink(-10,13,12,9);Ink(4,10,3,15);Ink(6,22,6,3);}
-else {Ink(-10,17,20,5);Ink(-5,12,9,5);Ink(3,13,9,2);
-if(Role(u.Kind)==Kind.APC){for(int j=-9;j<=6;j+=7)Ink(j,23,4,4);}else Ink(-9,23,18,3);
-if(u.D.AirOnly){Ink(-1,7,3,6);Ink(-4,8,9,2);}if(Role(u.Kind)==Kind.Artillery||Role(u.Kind)==Kind.Rocket)Ink(5,7,4,8);}}
+if(u.D.Building||y<135||x<0||x>SW||y>SH)return;
+var rect=new Rect(x-23,y-44,46,41);Box(rect,selected.Contains(u)?new Color(1,.78f,.31f):TeamColors[u.Team]);
+Box(new Rect(x-21,y-39,42,34),new Color(.035f,.067f,.083f,.97f));GUI.DrawTexture(new Rect(x-20,y-38,40,31),Symbol(u),ScaleMode.ScaleToFit);
+if(u.coverThreat!=null&&!u.coverThreat.Dead&&Shields(u,u.coverTank,u.coverThreat.Pos))Box(new Rect(x-20,y-7,40,4),new Color(.31f,.84f,1));}
 
 void OnGUI(){
             ScreenLayout();Styles();GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(scale,scale,1));
@@ -446,7 +585,7 @@ Icon("rocket","iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAANmVYSWZNTQAqAAAAG
 Icon("supply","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");
 Icon("tank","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");
 }
-void Structure(Actor a){if(a.Kind==Kind.Airfield){for(int j=0;j<4;j++)a.doors[j]=a.Visual.transform.Find("Shutter"+j);a.roof=a.Visual.GetComponentsInChildren<Renderer>().Where(x=>x.name=="Hangar roof").ToArray();return;}
+void Structure(Actor a){DetailSite(a);if(a.Kind==Kind.Airfield){for(int j=0;j<4;j++)a.doors[j]=a.Visual.transform.Find("Shutter"+j);a.roof=a.Visual.GetComponentsInChildren<Renderer>().Where(x=>x.name=="Hangar roof").ToArray();return;}
 var t=a.Root.transform;float s=a.D.Size;
 Block(t,0,.03f,0,s+1,.1f,s+1,concrete);
 if(a.Kind!=Kind.Factory&&a.Kind!=Kind.Barracks&&a.Kind!=Kind.Airfield&&a.Kind!=Kind.Command)return;
@@ -460,6 +599,8 @@ foreach(int sideWall in new[]{-1,1})Block(t,sideWall*w*.5f,h*.5f,-.34f*s,.31f,h,
 Block(t,0,h,z,w+.6f,.35f,3,steel);
 foreach(int i in new[]{-1,1}){Block(t,i*w/2,h/2,z,.36f,h,3,steel);Block(t,i*w/2,h*.78f,z-1.55f,.45f,.5f,.14f,amber);}
 a.gate=Block(t,0,h/2,z-1.48f,w,h,.15f,steel).transform;
+for(int j=-3;j<=3;j++)Block(a.gate,0,j*.123f,-.55f,.99f,.014f,.19f,asphalt);
+foreach(int d in new[]{-1,1})Block(a.gate,d*.39f,.14f,-.59f,.13f,.089f,.2f,glass);
 for(int i=1;i<8;i++)Block(a.gate,0,i/8f-.5f,-.55f,1,.03f,.2f,asphalt);
 Block(t,0,.08f,z-3,w,.09f,7,asphalt);
 }
@@ -471,6 +612,8 @@ map=new GameObject(maps[arena]);map.transform.SetParent(battle.transform);var t=
 Surface(t);
 var rock=RockMesh();var green=ColorMat(new Color(.28f,.43f,.16f));var stone=ColorMat(new Color(.53f,.41f,.31f));
 if(arena==2)for(int i=-2;i<=2;i++){float v=i*155;
+foreach(int d in new[]{-1,1}){Block(t,0,.035f,v+d*5.59f,1080,.095f,1.11f,concrete);Block(t,v+d*5.59f,.035f,0,1.11f,.095f,1080,concrete);}
+for(int j=-10;j<=10;j++){float lampX=j*47+14;Block(t,lampX,2.85f,v+5.8f,.13f,5.7f,.13f,steel);Block(t,lampX,5.7f,v+5,.12f,.13f,1.62f,steel);Block(t,lampX,5.62f,v+4.2f,.51f,.17f,.67f,amber);}
 Block(t,0,.014f,v,1100,.02f,10,asphalt);Block(t,v,.012f,0,10,.02f,1100,asphalt);
 for(int j=-24;j<=24;j++){Block(t,j*21,.032f,v,7,.015f,.18f,concrete);Block(t,v,.032f,j*21,.18f,.015f,7,concrete);}}
 if(arena==1){
@@ -524,7 +667,7 @@ if(actors.Any(a=>a.worker==inspect&&a.BuildLeft>0)){status="Engineer busy";retur
 Construct(inspect,placement.Value,placeAt);CancelBuild();inspect=null;status="Construction ordered";}
 void Construct(Actor w,Kind k,Vector3 p){var site=Spawn(k,w.Team,p,true);site.worker=w;SetGoal(w,p+Vector3.right*(site.D.Radius+5),true);}
 void Train(Actor p,Kind k){
-if(Defs[k].Air&&actors.Count(u=>u.home==p&&!u.Dead&&u.D.Air)+queues.Count(q=>q.Producer==p)>=4){if(p.Team==0)status="All four hangars assigned";return;}int t=p.Team;if(p.Kind!=Kind.Command&&!Powered(t)){if(t==0)status="Power required";return;}if(p.BuildLeft>0||queues.Count(q=>q.Producer==p)>=5||UnitCount(t)>=32){if(t==0)status="Production unavailable or capacity reached";return;}
+if(Defs[k].Air&&!Heli(k)&&actors.Count(u=>u.home==p&&!u.Dead&&u.D.Air&&!Heli(u.Kind))+queues.Count(q=>q.Producer==p&&!Heli(q.Kind))>=4){if(p.Team==0)status="All four hangars assigned";return;}int t=p.Team;if(p.Kind!=Kind.Command&&!Powered(t)){if(t==0)status="Power required";return;}if(p.BuildLeft>0||queues.Count(q=>q.Producer==p)>=5||UnitCount(t)>=32){if(t==0)status="Production unavailable or capacity reached";return;}
 if(!Spend(t,Cost(k,t))){if(t==0)status="Insufficient funds";return;}
 queues.Add(new Order{Producer=p,Kind=k,Left=Defs[k].Build});}
 void Produce(float dt){
@@ -533,11 +676,11 @@ foreach(var q in queues.ToArray()){
 var p=q.Producer;if(!busy.Add(p)||p.Dead)continue;
 if(p.Kind!=Kind.Command&&!Powered(p.Team))continue;
 q.Left-=dt*(tech[p.Team,3]?1.4f:1);if(q.Left>0)continue;
-int berth=Defs[q.Kind].Air?FreeBay(p):-1;if(Defs[q.Kind].Air&&berth<0)continue;queues.Remove(q);var u=Spawn(q.Kind,p.Team,berth>=0?Apron(p,berth):p.Pos+Vector3.back*(p.D.Size*.19f));u.home=p;u.bay=berth;u.exit=u.D.Air?0:3.6f;u.Root.transform.rotation=Quaternion.Euler(0,180,0);u.Root.transform.position=new Vector3(u.Pos.x,.18f,u.Pos.z);
-if(Hostile(0,u.Team)&&!Sight(u.Pos))u.Root.SetActive(false);u.Goal=p.rally;u.flight=0;
+bool rotorcraft=Heli(q.Kind);int berth=rotorcraft?FreeHover(p):Defs[q.Kind].Air?FreeBay(p):-1;if(!rotorcraft&&Defs[q.Kind].Air&&berth<0)continue;queues.Remove(q);var u=Spawn(q.Kind,p.Team,rotorcraft?Landing(p):berth>=0?Apron(p,berth):p.Pos+Vector3.back*(p.D.Size*.19f));u.home=p;u.bay=berth;u.exit=u.D.Air?0:3.6f;u.Root.transform.rotation=Quaternion.Euler(0,180,0);u.Root.transform.position=new Vector3(u.Pos.x,u.D.Air?.22f:Elev(u.Pos.x,u.Pos.z),u.Pos.z);
+if(Hostile(0,u.Team)&&!Sight(u.Pos))u.Root.SetActive(false);u.Goal=rotorcraft?Station(p,berth):u.D.Air?p.rally:Vacant(u,p.rally);u.flight=rotorcraft?2:0;
 }}
 
-bool Hostile(int t,int b)=>side[t]!=side[b];
+bool Hostile(int t,int b)=>t!=b&&side[t]!=side[b];
 void Brain(int t){
 var h=HQ(t);if(h==null||time<plan[t])return;plan[t]=time+5-level[t];
 var worker=actors.FirstOrDefault(a=>a.Team==t&&a.Kind==Kind.Builder&&!a.Dead);
@@ -584,16 +727,16 @@ bool Busy(Actor h,Actor a)=>h.runway!=null&&!h.runway.Dead&&h.runway!=a&&h.runwa
 void Fly(Actor a,float dt){
 var h=a.home;
 if(h==null||h.Dead){
-h=actors.FirstOrDefault(u=>u.Team==a.Team&&u.Kind==Kind.Airfield&&!u.Dead&&u.BuildLeft<=0&&FreeBay(u)>=0);
-if(h==null){Damage(a,9999);return;}a.home=h;a.bay=FreeBay(h);a.flight=6;a.phase=0;}
+h=actors.FirstOrDefault(u=>u.Team==a.Team&&u.Kind==Kind.Airfield&&!u.Dead&&u.BuildLeft<=0&&(Heli(a.Kind)||FreeBay(u)>=0));
+if(h==null){Damage(a,9999);return;}a.home=h;a.bay=Heli(a.Kind)?FreeHover(h):FreeBay(h);a.flight=Heli(a.Kind)?11:6;a.phase=0;}
 bool heli=Heli(a.Kind);
-var tr=a.Root.transform;var park=Apron(h,a.bay);var pad=Apron(h,a.bay,-13);
+var tr=a.Root.transform;var park=heli?Landing(h):Apron(h,a.bay);var pad=heli?park:Apron(h,a.bay,-13);
 Vector3 dest=park;float speed=6;
 a.Cooldown-=dt;a.phase+=dt;
 void State(int i){a.flight=i;a.phase=0;}
 if(a.Target!=null){
 if(CanTarget(a,a.Target))a.Goal=a.Target.Pos;
-else{if(a.Target.Dead)a.Ordered=false;a.Target=null;}}
+else{if(a.Target.Dead)FinishOrder(a);else a.Target=null;}}
 if(a.rotor&&a.tail){
 float spin=a.flight==0?0:a.flight==1?Mathf.Clamp01(a.phase):1;
 a.angle=(a.angle+dt*1130*spin)%360;
@@ -603,7 +746,7 @@ if(Visible(a)&&spin>0&&a.Pos.y<6&&a.flight!=1&&time>a.track){a.track=time+.16f;P
 if(a.flight==0){
 if(!Powered(a.Team)||a.phase<(a.ammo<4?6:.45f))return;
 a.ammo=4;
-if(a.Target==null&&!a.Ordered&&jam[a.Team]<=time)a.Target=actors.FirstOrDefault(b=>CanTarget(a,b)&&FlatDistance(h.Pos,b.Pos)<150);
+if(a.Target==null&&!a.Ordered&&!a.bombard&&jam[a.Team]<=time)a.Target=actors.FirstOrDefault(b=>CanTarget(a,b)&&!b.D.Building&&(FlatDistance(h.Pos,b.Pos)<155||actors.Any(site=>!site.Dead&&site.Team==a.Team&&site.D.Building&&FlatDistance(site.Pos,b.Pos)<80)));
 if(a.Target==null&&!a.Ordered&&!a.bombard&&a.guard==0)return;
 State(1);if(Visible(a))Cue(14,h.Pos,.36f);return;}
 switch(a.flight){
@@ -616,20 +759,21 @@ case 4:dest=h.Pos+new Vector3(0,.22f,-70);speed=6+9*a.phase;break;
 case 5:dest=h.Pos+new Vector3(0,22,-105);speed=36;break;
 case 11:{
 speed=a.D.Speed;
-if(a.Target==null&&!a.Ordered&&!a.bombard&&a.guard==0)a.Target=Closest(a,a.D.Range+28);
+if(a.Target==null&&!a.Ordered&&!a.bombard&&a.guard==0)a.Target=Closest(a,heli?96:a.D.Range+28);
 Actor victim=a.Target;
 if(victim==null&&!a.bombard&&!a.Ordered)victim=Closest(a,a.D.Range);
 dest=a.bombard?a.center:victim!=null?victim.Pos:a.guard>0?a.center:a.Goal;
 float distance=FlatDistance(a.Pos,dest);
 if((victim!=null||a.bombard)&&distance<=a.D.Range&&a.Cooldown<=0){
 Fire(a,a.bombard?null:victim);a.ammo--;a.Cooldown=a.D.Reload*.62f;
-if(a.bombard){a.bombard=false;a.Ordered=false;}}
-if(victim==null&&!a.bombard&&distance<12)a.Ordered=false;
+if(a.bombard){a.bombard=false;FinishOrder(a);}}
+if(victim==null&&!a.bombard&&distance<(heli?1:12)){a.Ordered=false;a.direct=false;a.requested=null;}
 if(heli&&victim!=null&&distance<a.D.Range*.7f){
 var bearing=victim.Pos-a.Pos;bearing.y=0;if(bearing.sqrMagnitude>.01f)tr.rotation=Quaternion.RotateTowards(tr.rotation,Quaternion.LookRotation(bearing),dt*145);dest=a.Pos;}
 if(!heli&&distance<26){float theta=time*1.4f+a.bay*1.57f;dest+=new Vector3(Mathf.Cos(theta)*22,0,Mathf.Sin(theta)*22);}
-dest.y=(heli?14:23)+a.bay*2+Elev(dest.x,dest.z);
-if(a.ammo<=0||a.phase>95||!a.Ordered&&victim==null&&!a.bombard&&a.guard==0&&a.phase>12){State(6);return;}
+dest.y=(heli?15+(-2-a.bay)%3:23+a.bay*2)+Elev(dest.x,dest.z);
+if(heli&&a.ammo<=0){a.ammo=4;a.Cooldown=6;}
+if(!heli&&a.ammo<=0){State(6);return;}
 break;}
 case 6:dest=heli?pad+Vector3.up*15:h.Pos+new Vector3(0,21+a.bay*4,-109-a.bay*14);speed=a.D.Speed;break;
 case 7:if(heli){dest=pad;speed=4;break;}if(Busy(h,a))return;h.runway=a;dest=h.Pos+new Vector3(0,.22f,-68);speed=26;break;
@@ -662,12 +806,16 @@ if(a.frame){a.beam.localPosition=new Vector3(0,4*(1-a.BuildLeft/a.D.Build),Mathf
 a.Root.transform.localScale=new Vector3(1,1-.95f*a.BuildLeft/a.D.Build,1);if(Visible(a)&&Near(a.Pos)&&time>a.smoke){Puff(a.Pos+Vector3.up*2,dust,3,1,7);a.smoke=time+.58f;}continue;}
 if(a.Kind==Kind.Airfield)Doors(a,dt);if(a.gate){bool open=queues.Any(q=>q.Producer==a&&q.Left<2.3f&& (a.Kind==Kind.Command||Powered(a.Team)))||actors.Any(b=>b.home==a&&b.exit>0);if(open!=a.opening){a.opening=open;if(Visible(a))Cue(14,a.Pos,.4f);}var p=a.gate.localPosition;p.y=Mathf.MoveTowards(p.y,a.D.Size*(open? .455f:.155f),dt*6);a.gate.localPosition=p;}
 if(Visible(a)&&a.HP<a.D.HP*.55f&&time>a.smoke&&Near(a.Pos)){a.smoke=time+.34f;Puff(a.Pos+Vector3.up*2,Color.gray,2,2,5);if(a.HP<a.D.HP*.23f)Puff(a.Pos+Vector3.up,Color.red,1,1,4);}
-if(a.gun){a.kick=Mathf.Max(0,a.kick-dt);a.gun.localPosition=a.muzzle-Vector3.forward*a.kick*2/Mathf.Max(.01f,a.gun.parent.lossyScale.z);}
-if(a.exit>0){a.exit-=dt;a.Root.transform.position+=Vector3.back*dt*(a.D.Air?4:3.7f);if(Foot(a.Kind))PlayInfantry(a,true);if(a.exit<=0&&!a.D.Air)SetGoal(a,a.Goal,false);continue;}
+if(a.blade){bool work=actors.Any(b=>b.worker==a&&b.BuildLeft>0&&FlatDistance(b.Pos,a.Pos)<b.D.Radius+10);a.blade.localPosition=Vector3.up*(work?.12f*Mathf.Sin(time*4):.25f);}
+if(a.gun){a.kick=Mathf.Max(0,a.kick-dt);a.gun.localPosition=a.muzzle-a.gun.localRotation*Vector3.forward*a.kick*2/Mathf.Max(.01f,a.gun.parent.lossyScale.z);}
+if(a.exit>0){a.exit-=dt;a.drive=Mathf.MoveTowards(a.drive,4.12f,dt*5);var stepOut=a.Pos+a.Root.transform.forward*(dt*a.drive);stepOut.y=Elev(stepOut.x,stepOut.z);a.Root.transform.position=stepOut;Roll(a,dt*a.drive);if(Foot(a.Kind))PlayInfantry(a,true);if(a.exit<=0&&!a.D.Air&&a.Target==null&&!a.bombard)SetGoal(a,a.Goal,a.direct);continue;}
+if(a.requested!=null){
+if(a.requested.Dead){if(!a.D.Air||a.flight==11)FinishOrder(a);else{a.requested=null;a.Target=null;}}
+else if(a.direct&&a.Target==null&&CanTarget(a,a.requested)){a.Target=a.requested;a.Repath=0;a.Ordered=true;}}
 if(a.guard>0)Defend(a);if(a.D.Air)Fly(a,dt);else if(a.D.Range>0){if(!a.D.Building||Powered(a.Team)&&jam[a.Team]<=time)Fight(a,dt);}else MoveActor(a,dt);
 }
 SoundTick();
-TickShots(dt);actors.RemoveAll(a=>a.Dead);
+Separate();TickShots(dt);actors.RemoveAll(a=>a.Dead);
 if(!actors.Any(a=>a.Kind==Kind.Command&&!Hostile(0,a.Team))||!actors.Any(a=>a.Kind==Kind.Command&&Hostile(0,a.Team))){won=actors.Any(a=>a.Kind==Kind.Command&&!Hostile(0,a.Team));ended=true;status=won?"Opposing command centers destroyed":"Your command center was lost";return;}
 Produce(dt);for(int t=1;t<3;t++)if(active[t])Brain(t);
 if(arena==0&&Near(focus)&&time>ai){ai=time+.6f;Puff(focus+new Vector3(Rand(-30,30),1,Rand(-25,25)),new Color(.87f,.7f,.43f,.13f),10,3,3);}
@@ -675,20 +823,21 @@ if(arena==0&&Near(focus)&&time>ai){ai=time+.6f;Puff(focus+new Vector3(Rand(-30,3
 
 void Wake(Actor a,Vector3 p,Transform tr){
 if(Foot(a.Kind)||!Near(p)||time<a.track)return;
-a.track=time+(quality==0? .36f:.2f);
+a.track=time+(quality==0? .28f:.135f);
 bool road=Mathf.Abs(p.x-Mathf.Round(p.x/155)*155)<5||Mathf.Abs(p.z-Mathf.Round(p.z/155)*155)<5;
 var dirt=road?new Color(.44f,.43f,.4f,.32f):arena==0?new Color(.78f,.61f,.4f,.77f):new Color(.43f,.34f,.21f,.68f);
 for(int i=-1;i<=1;i+=2){
 var pos=p+tr.right*i*1.04f-tr.forward*1.8f;
-if(!road)Mark(pos,.38f,2.7f,tr.rotation,trackMat,18);
+if(!road||arena!=2)Mark(pos,Role(a.Kind)==Kind.Tank?.5f:.26f,1.97f,tr.rotation,trackMat,23);
 Puff(pos,dirt,road? .82f:arena==0?2.9f:1.76f,road? .6f:2.4f,5);}
 Puff(p-tr.forward*2+Vector3.up*.97f,new Color(.16f,.16f,.15f,.52f),.84f,1.38f,4);}
+System.Collections.IEnumerator Ignition(Vector3 p,float size){var match=battle;yield return new WaitForSeconds(.33f);if(match&&battle==match&&Sight(p))Flash(p+Vector3.up,size);}
 void Flash(Vector3 p,float r){
 Puff(p,new Color(1,.9f,.55f),r*.75f,.14f,7);Puff(p,new Color(1,.36f,.06f),r,.43f,11);
 if(quality>0){var lamp=new GameObject("Blast light");lamp.transform.SetParent(battle.transform);lamp.transform.position=p+Vector3.up*2;
 var lightFx=lamp.AddComponent<Light>();lightFx.type=LightType.Point;lightFx.range=4*r;lightFx.intensity=9;lightFx.color=new Color(1,.57f,.23f);Destroy(lamp,.12f);}
-for(int i=0;i<8;i++){float theta=i*.7854f;Puff(p+new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta))*r*.71f,dust,r*.69f,1.35f,3);}
-if(r>=3)StartCoroutine(Blast(p));}
+if(r>=2)for(int i=0;i<8;i++){float theta=i*.7854f;Puff(p+new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta))*r*.71f,dust,r*.69f,1.35f,3);}
+if(r>=3){Puff(p+Vector3.up, new Color(1,.71f,.21f),r*1.51f,.48f,17);StartCoroutine(Blast(p));}}
 System.Collections.IEnumerator Blast(Vector3 p){
 for(int i=0;i<9;i++){
 var at=p+new Vector3(Rand(-1.7f,1.7f),i*.48f,Rand(-1.7f,1.7f));Puff(at,new Color(.15f,.14f,.12f),3.8f,3.9f,9);Puff(at,new Color(1,.23f,.03f),2.65f,.65f,7);
@@ -710,13 +859,13 @@ void Mark(Vector3 p,float w,float l,Quaternion q,Material m,float life){p.y=Elev
 void Damage(Actor a,float v){
 if(a.Dead)return;a.HP-=v*(tech[a.Team,0]? .78f:1);if(a.zone&&a.HP<=0)Destroy(a.zone.gameObject);if(a.HP>0)return;a.Dead=true;if(a.frame)Destroy(a.frame.gameObject);selected.Remove(a);if(inspect==a){inspect=null;CancelBuild();}
 if(a.Graph.IsValid())a.Graph.Destroy();queues.RemoveAll(q=>q.Producer==a);
-if(Visible(a)&&Near(a.Pos)){Flash(a.Pos+Vector3.up,4);Sparks(a.Pos);Puff(a.Pos,Color.black,4,4,18);Cue(1,a.Pos,1);Mark(a.Pos,6,5,Quaternion.identity,scorch,80);}
+if(Visible(a)&&Near(a.Pos)){Puff(a.Pos+Vector3.up,new Color(.12f,.11f,.1f),4.7f,2.3f,14);StartCoroutine(Ignition(a.Pos,a.D.Building?6.5f:Foot(a.Kind)?1.1f:4));Sparks(a.Pos);Puff(a.Pos,Color.black,4,4,18);Cue(1,a.Pos,1);Mark(a.Pos,6,5,Quaternion.identity,scorch,80);}
 if(a.Kind==Kind.Command)foreach(var other in actors)if(other.Team==a.Team&&!other.Dead)Damage(other,99999);if(a.D.Building)RebuildGrid();
 if(!Foot(a.Kind)){a.Visual.transform.SetParent(battle.transform,true);a.Visual.SetActive(Visible(a));a.Visual.transform.position=new Vector3(a.Pos.x,Elev(a.Pos.x,a.Pos.z)+.1f,a.Pos.z);a.Visual.transform.localScale=Vector3.Scale(a.Visual.transform.localScale,new Vector3(1,a.D.Building? .22f:.76f,1));a.Visual.transform.Rotate(5,0,9);if(a.Turret)a.Turret.Rotate(21,66,0);
 foreach(var r in a.Visual.GetComponentsInChildren<Renderer>())r.sharedMaterials=Enumerable.Repeat(ash,r.sharedMaterials.Length).ToArray();
 StartCoroutine(Burn(a.Visual));}
 Destroy(a.Root);}
-System.Collections.IEnumerator Burn(GameObject g){for(int i=0;i<24&&g;i++){if(Near(g.transform.position)&&Sight(g.transform.position)){Puff(g.transform.position+Vector3.up,Color.black,2,3,6);Puff(g.transform.position+Vector3.up,new Color(1,.28f,.04f),1.3f,.7f,6);}yield return new WaitForSeconds(.35f);}if(g)Destroy(g,28);}
+System.Collections.IEnumerator Burn(GameObject g)=>Column(g);
 void UpdateCamera(){focus.x=Mathf.Clamp(focus.x,-500,500);focus.z=Mathf.Clamp(focus.z,-500,500);cam.orthographicSize=zoom;cam.transform.position=focus+new Vector3(13,68,-45);cam.transform.LookAt(focus);}
 
 Dictionary<string,Texture2D> icons=new Dictionary<string,Texture2D>();
@@ -732,8 +881,8 @@ if(hit==tapped&&Time.unscaledTime-lastTap<.42f&&!hit.D.Building){Select(actors.W
 tapped=hit;lastTap=Time.unscaledTime;Select(new[]{hit});if(hit.D.Building||hit.Kind==Kind.Builder)inspect=hit;status=TitleOf(hit.Kind,0)+Loadout(hit.Kind);return;}
 if(hit!=null&&!Hostile(0,hit.Team)){status="Allied "+hit.D.Name;return;}
 if(selected.Count==0){inspect=null;return;}
-if(hit!=null){if(!selected.Any(a=>CanTarget(a,hit))){status="Incompatible target";return;}foreach(var a in selected)if(CanTarget(a,hit)){ResetOrder(a);a.Target=hit;a.Goal=hit.Pos;a.Ordered=true;a.Repath=0;}status="Attack "+hit.D.Name;return;}
-for(int i=0;i<selected.Count;i++){var a=selected[i];ResetOrder(a);SetGoal(a,ground+new Vector3((i%5)*5,0,i/5*5),true);}status="Moving";}
+if(hit!=null){if(!selected.Any(a=>CanTarget(a,hit))){status="Incompatible target";return;}foreach(var a in selected)if(CanTarget(a,hit)){ResetOrder(a);a.direct=true;a.requested=hit;a.Target=hit;a.Goal=hit.Pos;a.Ordered=true;a.Repath=0;}status="Attack "+hit.D.Name;return;}
+for(int i=0;i<selected.Count;i++){var a=selected[i];ResetOrder(a);a.direct=true;SetGoal(a,ground+new Vector3((i%5)*8,0,i/5*8),true);}status="Moving";}
         void Select(IEnumerable<Actor> list){skill=-1;mode=0;inspect=null;rallyMode=false;foreach(var a in selected)if(!a.Dead&&a.Ring)a.Ring.enabled=false;selected.Clear();foreach(var a in list.Where(a=>!a.Dead&&a.Team==0&&!a.D.Building)){selected.Add(a);a.Ring.enabled=true;}status=selected.Count+" units selected";}
 Vector2 MapPos(Rect r,Vector3 p)=>new Vector2(r.x+r.width*(.5f+p.x/1000),r.y+r.height*(.5f-p.z/1000));
 void Chart(Rect r){
@@ -824,11 +973,11 @@ void Add(int i,Kind role,string names){
  bool heavy=name.Contains("Merkava")||name.Contains("Abrams")||name=="Namer";
  var unit=new Spec(name,d.Model,(int)(d.Cost*f),d.HP*(heavy?1.28f:rotor?1.1f:f),d.Speed/f,d.Range*(rotor? .91f:1+j*.025f),d.Damage*f,d.Reload*f,d.Radius,d.Size*(heavy?1.12f:1+j*.03f),Mathf.Min(15,d.Build+j),d.Producer,d.Building,d.Air,d.AirOnly,d.CanAir,d.Arc,d.Splash);
  if(d.Air){unit.Speed=rotor?17:42+j*3;unit.Radius=3;unit.Build=15;}
- Defs[k]=unit;family[k]=role;roster[i].Add(k);j++;
+ if(role==Kind.FixedAA){unit.Size=9;unit.Radius=5;}if(role==Kind.Rocket){unit.Range=Defs[Kind.Tank].Range*3;unit.Reload=12;unit.Radius=3.4f;}if(role==Kind.Artillery)unit.Range=Defs[Kind.Tank].Range*2.2f;Defs[k]=unit;family[k]=role;roster[i].Add(k);j++;
  }}
 for(int i=0;i<3;i++){roster[i].Add(Kind.Infantry);roster[i].Add(Kind.MobileAA);}
-Add(0,Kind.Tank,"M60A3|M1A1 Abrams");Add(0,Kind.APC,"Fahd|M113");Add(0,Kind.Artillery,"M109|K9 Thunder");Add(0,Kind.Rocket,"Sakr");Add(0,Kind.Aircraft,"Rafale|F-16|MiG-29M|AH-64 Apache|Ka-52");
-Add(1,Kind.Tank,"Merkava III|Merkava IV");Add(1,Kind.APC,"Eitan|Namer");Add(1,Kind.Artillery,"M109 Doher");Add(1,Kind.Rocket,"PULS");Add(1,Kind.Aircraft,"F-35I|F-16I|F-15I|Apache Saraf");
+Add(0,Kind.Tank,"M60A3|M1A1 Abrams");Add(0,Kind.APC,"Fahd|M113");Add(0,Kind.Artillery,"M109|K9 Thunder");Add(0,Kind.Rocket,"Sakr|M270");Add(0,Kind.Aircraft,"Rafale|F-16|MiG-29M|AH-64 Apache|Ka-52");
+Add(1,Kind.Tank,"Merkava III|Merkava IV");Add(1,Kind.APC,"Eitan|Namer");Add(1,Kind.Artillery,"M109 Doher");Add(1,Kind.Rocket,"PULS|M270");Add(1,Kind.Aircraft,"F-35I|F-16I|F-15I|Apache Saraf");
 Add(2,Kind.Tank,"M1A2 Abrams");Add(2,Kind.APC,"Stryker|Bradley");Add(2,Kind.Artillery,"M109A7 Paladin");Add(2,Kind.Rocket,"HIMARS|M270");Add(2,Kind.Aircraft,"F-22|F-35A|F-15E|A-10|AH-64E Apache");
 Add(0,Kind.FixedAA,"Air defense");Add(1,Kind.FixedAA,"Iron Dome|David's Sling");Add(2,Kind.FixedAA,"Patriot");
 }
@@ -853,12 +1002,21 @@ for(int i=0;i<sides;i++){
 void Oval(float x,float y,float z,float w,float h,float l,Material mat)=>Primitive(PrimitiveType.Sphere,t,new Vector3(x,y,z),new Vector3(w,h,l),mat);
 if(Heli(k)){
 bool ka=n=="Ka-52";
+Block(t,0,1.77f,-3.8f,ka?2.44f:1.55f,.08f,.48f,paint);
+if(ka){foreach(int fin in new[]{-1,1})Foil(t,"KaFin"+fin,paint,new Vector3(fin*1.06f,1.65f,-3.75f),new Vector3(fin*1.1f,2.47f,-4.14f),new Vector3(fin*1.1f,2.47f,-4.67f),new Vector3(fin*1.06f,1.65f,-4.63f));}
+else{Block(t,0,1.74f,1.17f,1.06f,.11f,.15f,steel);Block(t,0,1.87f,.58f,.085f,.72f,1.61f,paint);}
+if(ka){Block(t,.94f,1.05f,1.46f,.15f,.17f,2.75f,steel);Oval(0,.8f,2.65f,.54f,.55f,.55f,glass);}
+else{Block(t,0,1.93f,1.22f,1.04f,.1f,.16f,paint);Oval(0,.53f,1.82f,.62f,.59f,.67f,steel);}
+foreach(int sign in new[]{-1,1}){Oval(sign*.88f,1.72f,-1.56f,.61f,.56f,1.43f,ash);
+Block(t,sign*1.94f,1.04f,-.05f,1.02f,.17f,.89f,steel);
+for(int j=0;j<2;j++)Block(t,sign*(1.39f+j*.62f),1.02f,0,.09f,.39f,.63f,paint);}
+
 Oval(0,1.25f,.4f,ka?2:1.46f,1.55f,5,paint);if(ka){Oval(0,1.69f,1.47f,2.1f,1.25f,2.45f,glass);Block(t,0,2,1.65f,.08f,.6f,1.6f,paint);Oval(0,1.27f,2.56f,1.6f,.85f,1.52f,paint);}
 else{Oval(0,1.87f,.62f,1.14f,1.27f,1.99f,glass);Oval(0,1.48f,1.96f,1.06f,1.25f,1.75f,glass);Oval(0,1.04f,2.84f,.84f,.86f,.76f,ash);Oval(0,1.32f,3.12f,.43f,.34f,.24f,glass);Oval(0,3.21f,0,1.26f,.45f,1.26f,steel);}
 Block(t,0,1.88f,-4.45f,2.63f,.1f,.65f,paint);
 Block(t,0,1.35f,-3,.44f,.52f,4,paint).transform.localRotation=Quaternion.Euler(7,0,0);
-Block(t,0,2,-4.8f,.17f,1.6f,.77f,paint);
-Block(t,0,.5f,2.65f,.17f,.2f,1.7f,steel);
+Foil(t,ka?"Kamov fin":"Apache fin",paint,new Vector3(0,1.61f,-4.01f),new Vector3(0,ka?2.64f:2.89f,-4.65f),new Vector3(0,ka?2.64f:2.89f,-5.16f),new Vector3(0,1.61f,-4.88f));
+if(!ka)Block(t,0,.5f,2.65f,.17f,.2f,1.7f,steel);
 foreach(int d in new[]{-1,1}){
 Oval(d*.84f,1.68f,-.7f,.66f,.76f,2.4f,steel);Block(t,d*1.45f,1.24f,0,2,.16f,1,paint);
 for(int i=0;i<3;i++)Oval(d*(1.32f+i*.43f),.94f,0,.32f,.32f,1.85f,ash);
@@ -869,22 +1027,7 @@ var hub=new GameObject(i==0?"Rotor":"Tail").transform;hub.SetParent(t,false);
 bool tail=i==1&&!ka;hub.localPosition=tail?new Vector3(.22f,2,-4.8f):new Vector3(0,2.86f+i*.45f,0);
 for(int j=0;j<(ka?3:4);j++){var arm=new GameObject().transform;arm.SetParent(hub,false);arm.localRotation=Quaternion.Euler(0,j*(ka?120:90),0);Block(arm,0,0,tail? .44f:2.58f,tail? .1f:.23f,.045f,tail? .88f:5.18f,ash);}}
 return root;}
-bool attack=n=="A-10",stealth=n.StartsWith("F-35")||n=="F-22",twin=!n.StartsWith("F-16")&&!n.StartsWith("F-35");
-float span=attack?5.1f:n=="F-22"?3.8f:n.StartsWith("F-15")?3.58f:3.1f;
-Oval(0,1,0,stealth?1.73f:1.16f,1.06f,8.8f,paint);Oval(0,1.47f,1.48f,.83f,.7f,2.53f,glass);
-foreach(int d in new[]{-1,1}){
-float sweep=attack?0:stealth?1.5f:2;
-Wing(t,d,span,sweep,n=="Rafale"?3.2f:1.92f,paint);
-Block(t,d*1.08f,1,-3,2.1f,.13f,1,paint).transform.localRotation=Quaternion.Euler(0,d*22,0);
-if(twin||stealth||d==1)Block(t,twin||stealth?d*.84f:0,1.66f,-2.97f,.14f,1.6f,1.5f,paint).transform.localRotation=Quaternion.Euler(-26,0,-d*(stealth?28:6));
-if(twin||d==1)Oval(twin?d*(attack?1.17f:.58f):0,attack?1.59f:.89f,-2.4f,.84f,.84f,3,steel);
-Oval(d*2.12f,.73f,-.5f,.18f,.18f,2,concrete);
-Oval(d*.65f,.24f,-.69f,.2f,.48f,.48f,ash);}
-Oval(0,.23f,2,.19f,.46f,.46f,ash);return root;}
-void Wing(Transform t,int sign,float span,float sweep,float chord,Material mat){
-var g=new GameObject("Swept wing");g.transform.SetParent(t,false);
-var mesh=new Mesh();mesh.vertices=new[]{new Vector3(0,1,2),new Vector3(sign*span,1,1-sweep),new Vector3(sign*span,1,-sweep),new Vector3(0,1,-chord)};
-mesh.uv=new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up};mesh.triangles=sign>0?new[]{0,1,2,0,2,3}:new[]{0,2,1,0,3,2};mesh.RecalculateNormals();g.AddComponent<MeshFilter>().sharedMesh=mesh;g.AddComponent<MeshRenderer>().sharedMaterial=mat;}
+return root;}
 void Customize(Actor a){if(Heli(a.Kind)){a.rotor=FindNamed(a.Visual,"Rotor");a.tail=FindNamed(a.Visual,"Tail");}}
 bool Foot(Kind k)=>Role(k)==Kind.Infantry;
 bool Jeep(Kind k)=>Defs[k].Name.StartsWith("Humvee");
@@ -907,9 +1050,15 @@ for(int i=-3;i<=3;i++)Block(t,i*.18f,.75f,2.12f,.09f,.32f,.08f,ash);
 foreach(int d in new[]{-1,1}){
 Block(t,d*.81f,.79f,2.12f,.21f,.2f,.07f,amber);
 foreach(int e in new[]{-1,1}){
-WheelAt(t,d,1,e*1.39f,.46f,m);
+WheelAt(t,d,.886f,e*1.39f,.385f,m);Block(t,d*.92f,.843f,e*1.39f,.32f,.115f,1.03f,m);
 Block(t,d*.97f,1.08f,-.45f+e*.63f,.1f,.43f,1.21f,m);}
 Block(t,d*.94f,1.44f,.81f,.12f,.59f,.12f,m);Block(t,d*.94f,1.44f,-1.72f,.12f,.59f,.12f,m);Block(t,d*.98f,1.37f,-.45f,.1f,.65f,.12f,m);}
+foreach(int sidePanel in new[]{-1,1}){
+Block(t,sidePanel*.97f,1.18f,.8f,.13f,.29f,.21f,steel);
+Block(t,sidePanel*1.056f,1.42f,.71f,.19f,.23f,.09f,ash);
+Block(t,sidePanel*.976f,.94f,-.47f,.07f,.12f,2.51f,m);
+for(int j=0;j<2;j++)Block(t,sidePanel*1.034f,1.18f,-1.45f+j*1.21f,.045f,.055f,.23f,steel);}
+for(int j=-3;j<=3;j++)Block(t,j*.115f,.984f,1.39f,.058f,.031f,.54f,steel);
 Block(t,0,.52f,2.17f,2.18f,.19f,.17f,steel);Block(t,0,1,-1.97f,1.92f,.92f,.44f,m);var mount=Block(t,0,1.96f,0,.69f,.38f,.65f,m).transform;mount.name="Turret";
 Block(mount,0,.54f,1,Missile(k)? .57f:.16f,Missile(k)? .72f:.22f,2.7f,steel);return t.gameObject;}
 
@@ -918,7 +1067,7 @@ float edge=Mathf.Min(Mathf.Abs(x-155*Mathf.Round(x/155)),Mathf.Abs(z-155*Mathf.R
 float mask=Mathf.SmoothStep(0,1,(edge-10)/37);
 if(arena==1)mask*=Mathf.Clamp01((Mathf.Abs(x-81)-21)/18);
 foreach(var home in bases)mask*=Mathf.Clamp01((new Vector2(home.x-x,home.z-z).magnitude-128)/26);
-return mask*(arena==0?16:arena==1?12:3.5f)*Mathf.Pow(Mathf.PerlinNoise(x*.015f+33,z*.015f+75),1.35f);}
+return mask*(arena==0?21:arena==1?14:4.2f)*Mathf.Pow(Mathf.PerlinNoise(x*.015f+33,z*.015f+75),1.35f);}
 Texture2D relief;
 List<UnityEngine.Object> seasonal=new List<UnityEngine.Object>();
 void Surface(Transform t){
@@ -935,9 +1084,12 @@ var pixels=new Color32[res*res];
 for(int row=0;row<res;row++)for(int col=0;col<res;col++){
 float a=1000f*col/res-500,b=1000f*row/res-500;
 float n=.58f*Mathf.PerlinNoise(17+a*.024f,15+b*.024f)+.28f*Mathf.PerlinNoise(a*.115f+68,b*.115f+70)+.14f*Mathf.PerlinNoise(col*.63f,row*.63f);
-float blend=Mathf.SmoothStep(0,1,(n-.29f)*2.45f);
+if(arena==0)n+=.083f*Mathf.Sin(.86f*b+.22f*a+n*13);
+if(arena==1)n+=.075f*Mathf.Sin(a*1.35f+b*.63f)*Mathf.Clamp01(n*2-.6f);
+if(arena==2)n+=.08f*Mathf.Sin(.3f*a+n*7)*Mathf.Cos(.13f*b);
+float blend=Mathf.SmoothStep(0,1,(n-.27f)*2.52f);
 Color c=arena==1?Color.Lerp(new Color(.13f,.24f,.075f),new Color(.82f,.66f,.31f),blend):arena==0?Color.Lerp(new Color(.42f,.27f,.16f),new Color(.97f,.79f,.5f),blend):Color.Lerp(ash.color,concrete.color,blend);
-c.a=.28f+.64f*Mathf.Abs(n-.5f);
+c.a=.39f+.68f*Mathf.Abs(n-.5f);
 if(arena!=2){
 float dx=Mathf.Abs(a-155*Mathf.Round(a/155)+3*Mathf.Sin(b*.038f)+1.2f*Mathf.Sin(b*.092f));
 float dz=Mathf.Abs(b-155*Mathf.Round(b/155)+3*Mathf.Sin(a*.041f)+1.15f*Mathf.Sin(a*.08f));
@@ -959,7 +1111,7 @@ var tile=new GameObject("Hills");tile.transform.SetParent(t,false);tile.transfor
 var renderer=tile.AddComponent<MeshRenderer>();renderer.sharedMaterial=layer==0?earth:veil;renderer.shadowCastingMode=ShadowCastingMode.Off;}}
 var bark=ColorMat(new Color(.26f,.17f,.085f));seasonal.Add(bark);
 var leaves=new[]{ColorMat(new Color(.13f,.21f,.05f)),ColorMat(new Color(.23f,.32f,.076f)),ColorMat(new Color(.36f,.43f,.12f))};
-seasonal.AddRange(leaves);var crown=RockMesh();seasonal.Add(crown);
+seasonal.AddRange(leaves);Scrub(t,leaves,bark);var crown=RockMesh();seasonal.Add(crown);
 var forest=new System.Random(741+arena);
 float R(float low,float high)=>low+(high-low)*(float)forest.NextDouble();
 for(int i=0;i<(arena==1?230:arena==2?98:45);i++){
@@ -988,7 +1140,7 @@ if(Btn(new Rect(264,y,189,70),"RADIUS "+guardRadius))guardRadius=guardRadius==45
 if(Btn(new Rect(459,y,260,70),"FIRE GROUND",mode==2)){mode=2;status="Tap ground for a volley";}
 if(Btn(new Rect(725,y,190,70),"STOP")){mode=0;foreach(var a in selected){ResetOrder(a);a.Route.Clear();a.Ordered=false;a.Goal=a.Pos;}}
 GUI.Label(new Rect(932,y,600,70),selected.Count==1?TitleOf(selected[0].Kind,0)+Loadout(selected[0].Kind):selected.Count+" units",lab);}
-void ResetOrder(Actor a){a.Target=null;a.guard=0;a.bombard=false;a.Repath=0;if(a.zone)Destroy(a.zone.gameObject);}
+void ResetOrder(Actor a){a.seeking=false;a.coverTank=null;a.coverThreat=null;a.holdOff=time+2;FinishOrder(a);if(a.salvo>0){a.salvo=0;a.Cooldown=a.D.Reload;}a.Target=null;a.guard=0;a.bombard=false;a.Repath=0;if(a.zone)Destroy(a.zone.gameObject);}
 void OrderAt(Vector3 p){
 int i=0;foreach(var a in selected){
 if(a.D.Range<=0||mode==2&&a.D.AirOnly)continue;
@@ -1002,14 +1154,14 @@ void Defend(Actor a){
 if(a.guard<=0)return;
 if(a.Target==null||a.Target.Dead||FlatDistance(a.Target.Pos,a.center)>a.guard)
 a.Target=actors.Where(b=>CanTarget(a,b)&&FlatDistance(b.Pos,a.center)<=a.guard).OrderBy(b=>FlatDistance(a.Pos,b.Pos)).FirstOrDefault();
-if(a.Target==null&&FlatDistance(a.Pos,a.center)>a.guard*.6f&&a.Waypoint>=a.Route.Count)SetGoal(a,a.center,false);}
+if(a.Target==null&&FlatDistance(a.Pos,a.center)>6&&time>=a.alert){a.alert=time+2;SetGoal(a,a.center,false);}}
 bool GroundVolley(Actor a){
 if(!a.bombard)return false;
 Vector3 v=a.center-a.Pos;v.y=0;
 if(v.magnitude>a.D.Range){if(a.Repath<=0){SetGoal(a,a.center-v.normalized*a.D.Range*.72f,true);a.Repath=3;}MoveActor(a,Time.deltaTime);return true;}
 a.Route.Clear();a.Ordered=false;
 if(a.Turret&&v.sqrMagnitude>.1f){var q=Quaternion.LookRotation(v);a.Turret.rotation=Quaternion.RotateTowards(a.Turret.rotation,q,155*Time.deltaTime);if(Quaternion.Angle(q,a.Turret.rotation)>6)return true;}
-if(a.Cooldown<=0){Fire(a,null);a.Cooldown=a.D.Reload;a.bombard=false;}return true;}
+if(a.Cooldown<=0&&Trigger(a,null,Time.deltaTime))a.bombard=false;return true;}
 
 Texture2D fog;Color32[] shade=new Color32[200*200];float fogAt,droneUntil,spyUntil;
 Vector3 dronePoint;int skill=-1;
@@ -1069,41 +1221,42 @@ string note=done?"ONLINE":i==4?"$2500 / MATCH":upgrade&&research[0]>=0?actions[r
 if(Btn(new Rect(20+i*(SW-40)/8,row+56,(SW-40)/8-5,88),actions[i]+"\n"+note,done,done||!Powered(0)||(upgrade?research[0]>=0:left>0))){
 if(upgrade)StartTech(0,i);else if(i==6)skill=i;else Use(i,focus);}}}
 
-void Gear(Kind kind,int team,Transform gear){var d=Defs[kind];Block(gear,0,1.05f,-.23f,.47f,.64f,.26f,skins[army[team]]);
-if(Missile(kind)){Block(gear,.28f,1.47f,0,.24f,.22f,1.62f,d.AirOnly?steel:ash);if(d.AirOnly)Block(gear,.28f,1.63f,.4f,.13f,.11f,.51f,glass);else Block(gear,.28f,1.47f,-.67f,.36f,.32f,.29f,ash);}
-else if(kind!=Kind.Infantry)Block(gear,0,1.71f,0,.42f,.16f,.42f,ash);}
+
 void WheelAt(Transform t,int d,float width,float z,float radius,Material m){
 var pivot=new GameObject("Wheel_axle").transform;pivot.SetParent(t,false);pivot.localPosition=new Vector3(d*width,radius,z);
 for(int i=0;i<3;i++){
 float size=radius*(i==0?2:i==1?1.23f:.5f);
-Primitive(PrimitiveType.Cylinder,pivot,new Vector3(d*i*.099f,0,0),new Vector3(size,i==0?.18f:i==1?.105f:.04f,size),i==0?rubber:i==1?m:steel).transform.localRotation=Quaternion.Euler(0,0,90);}}
+Primitive(PrimitiveType.Cylinder,pivot,new Vector3(d*i*.068f,0,0),new Vector3(size,i==0?.126f:i==1?.073f:.022f,size),i==0?rubber:i==1?m:steel).transform.localRotation=Quaternion.Euler(0,0,90);}}
 Material rubber;
 GameObject Carrier(Kind k,int team,Transform parent){
 string n=Defs[k].Name;var m=skins[army[team]];
 var t=new GameObject(n).transform;t.SetParent(parent,false);
 bool fahd=n=="Fahd",box=n=="M113",heavy=n=="Namer",brad=n=="Bradley",tracked=box||heavy||brad;
-float l=box?2.44f:fahd?3:heavy?3.78f:brad?3.26f:n=="Eitan"?4.05f:3.48f,w=heavy?1.8f:brad?1.58f:1.3f,h=fahd?2.45f:box?2.12f:1.88f;
-Block(t,0,1.15f,0,w*2,1.18f,l*2,m);
-Block(t,0,(h+1.52f)/2,-.45f,w*1.9f,h-1.52f,2*l-.94f,m);
-Block(t,0,(h+1.4f)/2,l-.4f,1.9f*w,.21f,1.32f,m).transform.localRotation=Quaternion.Euler(fahd?44:26,0,0);
+float l=box?2.44f:fahd?3:heavy?3.78f:brad?3.26f:n=="Eitan"?4.05f:3.48f,w=heavy?1.88f:brad?1.58f:n=="Eitan"?1.46f:1.3f,h=fahd?2.45f:box?2.12f:heavy?2.16f:n=="Eitan"?2.07f:1.88f;
+ArmorShell(t,n,l,w,h,m);
 for(int i=0;i<6;i++)Block(t,-.55f,h+.02f,-l+.45f+.13f*i,.72f,.05f,.065f,steel);
 Block(t,0,1.17f,-l,1.22f,1.33f,.11f,steel);Block(t,0,1.16f,-l-.06f,1.08f,1.21f,.07f,m);
 foreach(int d in new[]{-1,1}){
 if(tracked){
 int count=box?5:6;
-for(int j=0;j<count;j++)WheelAt(t,d,w-.07f,Mathf.Lerp(-l+.49f,l-.49f,j/(float)(count-1)),.43f,m);
-foreach(float y in new[]{.075f,.89f})Block(t,d*(w-.07f),y,0,.49f,.15f,l*2-.5f,rubber);
-foreach(int end in new[]{-1,1})Block(t,d*(w-.07f),.51f,end*(l-.24f),.49f,.15f,1,rubber).transform.localRotation=Quaternion.Euler(-end*61,0,0);}
-else for(int j=0;j<(fahd?2:4);j++)WheelAt(t,d,w-.025f,fahd?(j==0?-1.81f:1.81f):(j-1.5f)*l*.446f,.57f,m);
-if(fahd){Block(t,d*.57f,2.04f,l-.3f,.99f,.59f,.12f,glass).transform.localRotation=Quaternion.Euler(-44,0,0);
-Block(t,d*w*.958f,2,l-1.33f,.1f,.56f,.88f,glass);}
+for(int j=0;j<count;j++)WheelAt(t,d,w-.16f,Mathf.Lerp(-l+.49f,l-.49f,j/(float)(count-1)),.392f,m);
+foreach(float y in new[]{.064f,.81f})Block(t,d*(w-.16f),y,0,.344f,.125f,l*2-.5f,rubber);
+foreach(int end in new[]{-1,1})Block(t,d*(w-.16f),.51f,end*(l-.24f),.344f,.125f,.91f,rubber).transform.localRotation=Quaternion.Euler(-end*61,0,0);}
+else for(int j=0;j<(fahd?2:4);j++)WheelAt(t,d,w-.121f,fahd?(j==0?-1.81f:1.81f):(j-1.5f)*l*.446f,.477f,m);
+if(!tracked){for(int wheel=0;wheel<(fahd?2:4);wheel++)Block(t,d*(w-.08f),1.015f,fahd?(wheel==0?-1.81f:1.81f):(wheel-1.5f)*l*.446f,.37f,.11f,1.08f,m);}
+if(fahd)
 for(int j=0;j<3;j++)Block(t,d*w,1.51f,-l+.63f+j*.91f,.09f,.15f,.34f,glass);
-Block(t,d*w*.81f,1.22f,l,.22f,.21f,.13f,amber);}
-var gun=new GameObject("Turret").transform;gun.SetParent(t,false);gun.localPosition=new Vector3(0,h,.27f);
+Block(t,d*w*.61f,1.12f,l,.22f,.21f,.13f,amber);}
+Primitive(PrimitiveType.Cylinder,t,new Vector3(.46f,h+.062f,-l*.47f),new Vector3(.79f,.07f,.79f),steel);
+Block(t,-.71f,h+.57f,-l+.31f,.037f,1.15f,.037f,ash);
+if(n=="Eitan"||n=="Stryker")foreach(int d in new[]{-1,1})Block(t,d*.52f,h+.057f,l-(n=="Eitan"?1.77f:1.36f),.55f,.13f,.18f,glass);
+var gun=new GameObject("Turret").transform;gun.SetParent(t,false);gun.localPosition=new Vector3(n=="Stryker"?.45f:box?-.29f:0,h,heavy?.65f:brad?-.42f:n=="Eitan"?-.24f:.27f);
 Primitive(PrimitiveType.Cylinder,gun,new Vector3(0,.2f,0),new Vector3(brad?2:1,.23f,brad?2:1),m);
 Block(gun,0,.56f,0,brad?1.64f:.5f,.46f,brad?1.72f:.85f,m);
 Block(gun,0,.62f,brad?1.88f:1,.11f,.11f,brad?3.4f:1.5f,steel).name="Main_Gun";
-if(brad||heavy)Block(gun,-.89f,.66f,0,.52f,.48f,1.6f,steel);
+if(brad)Block(gun,-.89f,.66f,0,.52f,.48f,1.6f,steel);
+if(heavy||n=="Eitan"){Block(gun,-.33f,.69f,0,.33f,.38f,.58f,m);Block(gun,-.33f,.75f,.31f,.22f,.14f,.07f,glass);}
+if(n=="Stryker")Block(gun,.32f,.55f,0,.24f,.47f,.8f,steel);
 return t.gameObject;}
 void Tune(GameObject g,Kind k,int team){
 string n=Defs[k].Name;var tur=FindNamed(g,"Turret");var gun=FindNamed(g,"Main_Gun");
@@ -1113,22 +1266,15 @@ tur.localScale=Vector3.Scale(tur.localScale,old?new Vector3(.83f,1.18f,.8f):mk?n
 if(mk)tur.position-=Vector3.forward*.44f;
 var detail=new GameObject("Commander optics").transform;detail.SetParent(tur,false);detail.localScale=Vector3.one/Mathf.Max(.001f,tur.lossyScale.x);
 var m=skins[army[team]];
-if(old)Primitive(PrimitiveType.Sphere,detail,new Vector3(0,.36f,0),new Vector3(2.68f,1.32f,2.7f),m);
+if(old){foreach(int sidePlate in new[]{-1,1})Block(detail,sidePlate*.74f,.32f,.53f,.87f,.54f,1.41f,m).transform.localRotation=Quaternion.Euler(9,-sidePlate*22,-sidePlate*14);
+Block(detail,0,.42f,-.85f,1.95f,.57f,.79f,m);Primitive(PrimitiveType.Cylinder,detail,new Vector3(.46f,.83f,-.45f),new Vector3(.85f,.17f,.85f),m);}
 if(mk)foreach(int d in new[]{-1,1})Block(detail,d*.89f,.28f,.83f,1.12f,.48f,1.83f,m).transform.localRotation=Quaternion.Euler(0,-24*d,0);
 float y=old?1.14f:.86f;
 Block(detail,.56f,y,-.48f,.51f,.4f,.44f,m);Block(detail,.56f,y,-.25f,.34f,.2f,.05f,glass);
 if(n.EndsWith("IV")||n.Contains("A2"))Block(detail,-.67f,y,-.35f,.42f,.61f,.46f,steel);}
 if(gun&&n=="K9 Thunder")gun.localScale=Vector3.Scale(gun.localScale,new Vector3(1,1,1.28f));
-if(Role(k)==Kind.FixedAA){
-var support=new GameObject("Interceptor bank").transform;support.SetParent(g.transform,false);support.localScale=Vector3.one/g.transform.localScale.x;
-int tubes=n=="Iron Dome"?5:n=="Patriot"?2:3;
-support.localPosition=new Vector3(0,1.9f,-1.5f)/g.transform.localScale.x;
-support.localRotation=Quaternion.Euler(n=="Iron Dome"?-69:-42,0,0);
-for(int i=0;i<tubes;i++)for(int j=0;j<2;j++){
-float x=(i-.5f*(tubes-1))*1.96f/tubes;
-Block(support,x,j*.52f,0,1.83f/tubes,.47f,3.17f,skins[army[team]]);
-Block(support,x,j*.52f,1.6f,1.52f/tubes,.37f,.04f,steel);}}
-if(n=="M270"||n=="PULS"||n.Contains("Doher"))g.transform.localScale=Vector3.Scale(g.transform.localScale,new Vector3(1.13f,1,.94f));}
+
+if(n=="M270"||n=="PULS|M270"||n.Contains("Doher"))g.transform.localScale=Vector3.Scale(g.transform.localScale,new Vector3(1.13f,1,.94f));}
 Dictionary<Kind,Texture2D> photos=new Dictionary<Kind,Texture2D>();
 System.Collections.IEnumerator Portraits(GameObject match){
 var studio=new GameObject("Unit portraits");studio.transform.SetParent(match.transform);studio.transform.position=Vector3.up*2600;
@@ -1192,15 +1338,350 @@ if(dist<spacing)return;
 if(!s.plume){
 var obj=new GameObject("Condensation");obj.transform.SetParent(battle.transform);obj.transform.position=to;
 var ps=obj.AddComponent<ParticleSystem>();s.plume=ps;ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
-var main=ps.main;main.simulationSpace=ParticleSystemSimulationSpace.World;main.maxParticles=480;main.loop=false;main.duration=2;main.startRotation=new ParticleSystem.MinMaxCurve(0,6.28f);
+var main=ps.main;main.simulationSpace=ParticleSystemSimulationSpace.World;main.maxParticles=480;main.loop=false;main.duration=3.4f;main.startRotation=new ParticleSystem.MinMaxCurve(0,6.28f);
 var em=ps.emission;em.enabled=false;var shape=ps.shape;shape.enabled=false;
 var size=ps.sizeOverLifetime;size.enabled=true;size.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.Linear(0,.25f,1,1.72f));
 var grad=new Gradient();grad.SetKeys(new[]{new GradientColorKey(new Color(1,.91f,.74f),0),new GradientColorKey(Color.white,.12f),new GradientColorKey(new Color(.62f,.66f,.7f),1)},new[]{new GradientAlphaKey(.85f,0),new GradientAlphaKey(.27f,.42f),new GradientAlphaKey(0,1)});
-var fade=ps.colorOverLifetime;fade.enabled=true;fade.color=grad;ps.GetComponent<ParticleSystemRenderer>().sharedMaterial=fxMat;ps.Play();Destroy(obj,4.5f);}
+var fade=ps.colorOverLifetime;fade.enabled=true;fade.color=grad;ps.GetComponent<ParticleSystemRenderer>().sharedMaterial=fxMat;ps.Play();Destroy(obj,5.6f);}
 var direction=(to-s.prevSmoke).normalized;
 for(int j=0;j<Mathf.Min(60,Mathf.FloorToInt(dist/spacing));j++){
 s.prevSmoke+=direction*spacing;
 s.plume.Emit(new ParticleSystem.EmitParams{position=s.prevSmoke,velocity=new Vector3(Rand(.22f,.61f),Rand(.22f,.87f),Rand(-.27f,.27f)),startLifetime=Rand(1.35f,2.45f),startSize=Rand(1.42f,2.12f),startColor=Color.white},1);}}
+
+
+void Elevate(Actor a,float target,float dt){
+if(!a.rack&&Role(a.Kind)!=Kind.Artillery)return;
+a.lift=Mathf.MoveTowards(a.lift,target,dt*(target==0?19:55));
+if(a.rack){
+a.kick=Mathf.Max(0,a.kick-dt);
+a.rack.localRotation=Quaternion.Euler(-a.lift,0,0);
+a.rack.localPosition=a.rest-Vector3.up*a.kick*.29f;
+}else if(a.gun)a.gun.localRotation=Quaternion.Euler(-a.lift,0,0)*a.neutral;}
+bool Trigger(Actor a,Actor b,float dt){
+if(a.pack&&b!=null&&Vector3.Angle(a.Turret.forward,Vector3.ProjectOnPlane(b.Pos-a.Pos,Vector3.up))>8)return false;if(a.rack||Role(a.Kind)==Kind.Artillery){
+Vector3 goal=b==null?a.center:b.Pos;
+var line=goal-a.Pos;line.y=0;
+if(a.Turret&&line.sqrMagnitude>.1f&&Vector3.Angle(a.Turret.forward,line)>6)return false;
+float pitch=Mathf.Lerp(24,51,line.magnitude/a.D.Range);
+Elevate(a,pitch,dt);
+if(Mathf.Abs(a.lift-pitch)>2)return false;
+if(a.rack){a.salvoPoint=goal;a.salvo=12;a.nextTube=time;Burst(a,dt);return true;}}
+a.Cooldown=a.D.Reload;Fire(a,b);return true;}
+void Burst(Actor a,float dt){
+Elevate(a,a.lift,dt);
+if(time<a.nextTube)return;
+Fire(a,null,12-a.salvo);a.nextTube=time+.21f;
+if(--a.salvo==0)a.Cooldown=a.D.Reload;}
+void Support(Actor hit,Actor attacker){
+if(attacker.Dead||hit.Dead||!Hostile(hit.Team,attacker.Team))return;
+foreach(var ally in actors){
+if(ally.Team!=hit.Team||ally.Dead||ally.BuildLeft>0||ally.exit>0||ally.bombard||ally.salvo>0||ally.D.Building||ally.direct||ally.Ordered&&ally.Target!=null)continue;
+if(FlatDistance(ally.Pos,hit.Pos)>(ally.D.Air?190:82)||!CanTarget(ally,attacker))continue;
+if(ally.guard>0&&FlatDistance(attacker.Pos,ally.center)>ally.guard)continue;
+if(ally.Target!=null&&!ally.Target.Dead&&FlatDistance(ally.Pos,ally.Target.Pos)<ally.D.Range)continue;
+ally.Target=attacker;ally.Repath=0;ally.Ordered=false;}}
+Vector3 Vacant(Actor u,Vector3 p){
+for(int i=0;i<100;i++){
+float theta=i*2.4f;
+var v=p+new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta))*Mathf.Sqrt(i)*6;
+if(Mathf.Abs(v.x)>495||Mathf.Abs(v.z)>495)continue;
+v=Point(ID(ClampCell(v.x),ClampCell(v.z)));
+if(blocked[ClampCell(v.x),ClampCell(v.z)]||FlatDistance(v,u.home.Pos)<16)continue;
+if(!actors.Any(a=>a!=u&&!a.Dead&&!a.D.Air&&(FlatDistance(v,a.Pos)<u.D.Radius+a.D.Radius+1||FlatDistance(v,a.Goal)<u.D.Radius+a.D.Radius+1)))return v;}
+return p;}
+void Separate(){
+for(int i=0;i<actors.Count;i++){
+var a=actors[i];if(a.Dead||a.D.Building||a.D.Air||a.exit>0)continue;
+for(int j=0;j<i;j++){
+var b=actors[j];if(b.Dead||b.D.Building||b.D.Air||b.exit>0)continue;
+var diff=a.Pos-b.Pos;diff.y=0;float len=diff.magnitude;
+float gap=(Foot(a.Kind)?1:a.D.Radius*1.28f)+(Foot(b.Kind)?1:b.D.Radius*1.28f)+.45f-len;
+if(gap<=0)continue;
+var slip=(len<.01f?Vector3.right:diff/len)*Mathf.Min(Time.deltaTime*1.85f,gap*.51f);
+Push(a,slip);Push(b,-slip);}}}
+void Push(Actor a,Vector3 delta){
+var v=a.Pos+delta;if(Mathf.Abs(v.x)>498||Mathf.Abs(v.z)>498||blocked[ClampCell(v.x),ClampCell(v.z)])return;
+v.y=Elev(v.x,v.z);a.Root.transform.position=v;}
+
+Transform Joint(Transform t,string label,float x,float y,float z){
+var o=new GameObject(label).transform;o.SetParent(t,false);o.localPosition=new Vector3(x,y,z);return o;}
+GameObject Rig(Kind k,int team,Transform parent){
+string n=Defs[k].Name;var t=Joint(parent,n,0,0,0);var m=skins[army[team]];
+bool dozer=k==Kind.Builder,tracked=n=="M270"||dozer,sakr=n=="Sakr",puls=n=="PULS";
+float w=dozer?1.22f:tracked?1.58f:1.24f,l=dozer?2:tracked?3.31f:puls?4:3.67f;
+Block(t,0,.92f,0,w*1.88f,.56f,2*l,m);
+foreach(int d in new[]{-1,1}){
+int count=tracked?(dozer?5:7):puls?4:3;
+for(int i=0;i<count;i++){
+float z=tracked?Mathf.Lerp(.55f-l,l-.55f,i/(float)(count-1)):i==0?l-.96f:.86f-l+(i-1)*1.27f;
+WheelAt(t,d,w-.146f,z,tracked?.41f:.505f,steel);}
+if(tracked)foreach(int q in new[]{-1,1}){
+Block(t,d*(w-.13f),.46f+q*.4f,0,.48f,.13f,2*l-.74f,rubber);
+Block(t,d*(w-.13f),.45f,q*(l-.31f),.48f,.14f,1.04f,rubber).transform.localRotation=Quaternion.Euler(-q*57,0,0);}
+Block(t,d*(w-.16f),1.12f,0,.55f,.13f,2*l,m);}
+float zCab=dozer?-.49f:l-1.12f,ww=dozer?.8f:w*.96f;
+Block(t,0,1.51f,zCab,ww*2,.76f,2.09f,m);
+Block(t,0,2.24f,zCab,ww*1.91f,.8f,1.83f,glass);
+Block(t,0,2.68f,zCab,ww*2,.16f,2,m);
+for(int i=-1;i<=1;i++)Block(t,i*ww*.94f,2.24f,zCab+.92f,.09f,.86f,.1f,m);
+foreach(int d in new[]{-1,1}){
+Block(t,d*ww*.94f,2.24f,zCab-.91f,.11f,.86f,.14f,m);
+Block(t,d*ww*.78f,1.43f,zCab+1.06f,.28f,.19f,.06f,amber);}
+if(dozer){
+Block(t,0,1.42f,1.27f,1.65f,.65f,1.51f,m);Block(t,.59f,2.03f,1,.12f,1.17f,.12f,ash);
+var blade=Joint(t,"Blade",0,0,0);
+for(int j=0;j<3;j++)Block(blade,0,.29f+j*.42f,2.77f+(j==1?0:.1f),3.52f,.47f,.15f,j==0?steel:amber).transform.localRotation=Quaternion.Euler((j-1)*24,0,0);
+foreach(int d in new[]{-1,1}){Block(blade,d*1.37f,.52f,1.39f,.15f,.21f,2.63f,steel);Block(blade,d*.81f,1.11f,1.91f,.16f,.19f,1.64f,amber).transform.localRotation=Quaternion.Euler(22,0,0);}
+return t.gameObject;}
+var yaw=Joint(t,"Launcher_Base",0,1.38f,-1.08f);
+Primitive(PrimitiveType.Cylinder,yaw,Vector3.zero,new Vector3(2.15f,.18f,2.15f),steel);
+var rack=Joint(yaw,"Elevation",0,.78f,-.68f);
+int cols=sakr?4:6;
+if(!sakr)for(int j=0;j<(n=="HIMARS"?1:2);j++){
+float width=n=="HIMARS"?2.46f:tracked?1.29f:1.15f;
+float x=n=="HIMARS"?0:(j-.5f)*(width+.08f);
+Block(rack,x,0,.92f,width,puls?1.21f:1.05f,3.13f,m);
+foreach(float pos in new[]{-.44f,1.97f})Block(rack,x,0,pos,width+.06f,1.11f,.11f,steel);}
+else Block(rack,0,-.59f,.94f,2.18f,.12f,3.21f,m);
+for(int i=0;i<12;i++){
+float x=(i%cols-(cols-1)*.5f)*(sakr?.49f:tracked?.44f:.379f),y=(i/cols-(12/cols-1)*.5f)*.42f;
+var tube=Joint(rack,"Tube"+i,x,y,2.57f);
+Primitive(PrimitiveType.Cylinder,tube,new Vector3(0,0,-1.64f),new Vector3(.36f,1.64f,.36f),steel).transform.localRotation=Quaternion.Euler(90,0,0);
+foreach(float end in new[]{.014f,-3.29f})Primitive(PrimitiveType.Cylinder,tube,new Vector3(0,0,end),new Vector3(.28f,.018f,.28f),rubber).transform.localRotation=Quaternion.Euler(90,0,0);}
+return t.gameObject;}
+
+Dictionary<string,Mesh> castings=new Dictionary<string,Mesh>();
+void Form(Transform parent,string id,Material m,Vector4[] sections){
+if(!castings.TryGetValue(id,out var mesh)){
+var pts=new List<Vector3>();var uv=new List<Vector2>();var triangles=new List<int>();
+for(int j=0;j<sections.Length;j++){
+var v=sections[j];for(int i=0;i<12;i++){
+float a=i*Mathf.PI/6;int p=pts.Count,q=j*12+(i+1)%12;
+pts.Add(new Vector3(v.x+Mathf.Cos(a)*v.z,1+Mathf.Sin(a)*v.w,v.y));uv.Add(new Vector2(i/12f,j/(float)(sections.Length-1)));
+if(j>0)triangles.AddRange(new[]{p-12,q-12,p,p,q-12,q});}}
+mesh=new Mesh();mesh.SetVertices(pts);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();castings[id]=mesh;}
+var g=Joint(parent,id,0,0,0);g.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;g.gameObject.AddComponent<MeshRenderer>().sharedMaterial=m;}
+GameObject Jet(Kind k,int team,Transform parent){
+var n=Defs[k].Name;var t=Joint(parent,n,0,0,0);var m=skins[army[team]];
+bool r=n=="Rafale",f=n=="F-22",b=n.StartsWith("F-35"),v=n.StartsWith("F-16"),e=n.StartsWith("F-15"),attack=n=="A-10";
+float w=f?1.22f:b?.97f:v?.53f:attack?.61f:.86f;
+float span=f?3.63f:b?3.1f:v?2.94f:r?3.42f:attack?5.32f:e?3.78f:3.29f;
+Form(t,n,m,new[]{new Vector4(0,-4,.02f,.01f),new Vector4(0,-3.72f,w*.68f,.34f),new Vector4(0,-1,w,.52f),new Vector4(0,1.05f,w,.53f),new Vector4(0,2.29f,.48f,.39f),new Vector4(0,3.7f,.29f,.29f),new Vector4(0,4.66f,.02f,.02f)});
+void Oval(float x,float y,float z,float width,float height,float length,Material mat)=>Primitive(PrimitiveType.Sphere,t,new Vector3(x,y,z),new Vector3(width,height,length),mat);
+Oval(0,1.44f,1.82f,.78f,.66f,e?2.62f:2.12f,glass);
+foreach(int d in new[]{-1,1}){
+float tip=attack?.35f:r?-1.62f:f?-.79f:b?-.65f:-.96f;
+float leading=f?2.33f:b?1.55f:r?2.56f:attack?.65f:v?1.28f:1.68f;
+float trailing=r?-2.69f:f?-2.34f:b?-1.99f:attack?-1.11f:-1.77f;
+Foil(t,n+d+"wing",m,new Vector3(d*.29f,1,leading),new Vector3(d*span,1,tip),new Vector3(d*span,1,tip-(r?.71f:attack?1.31f:.9f)),new Vector3(d*.32f,1,trailing));
+if(r)Foil(t,n+d+"foreplane",m,new Vector3(d*.38f,1.27f,2.23f),new Vector3(d*1.72f,1.31f,1.11f),new Vector3(d*1.62f,1.31f,.86f),new Vector3(d*.38f,1.27f,1.1f));
+else Foil(t,n+d+"stabilizer",m,new Vector3(d*.44f,1,-1.82f),new Vector3(d*2.22f,1,-3.32f),new Vector3(d*2.15f,1,-4.07f),new Vector3(d*.52f,1,-3.81f));
+if(!(v||r)||d==1){
+float baseX=v||r?0:d*(attack?1.96f:e?1.05f:.79f),endX=baseX+d*(f?.74f:b?.61f:e?.08f:v||r?0:.21f);
+float finTop=attack?2.04f:e?2.94f:f?2.62f:b?2.36f:2.71f;
+Foil(t,n+d+"fin",m,new Vector3(baseX,1,-1.66f),new Vector3(endX,finTop,-3.13f),new Vector3(endX,finTop,-3.89f),new Vector3(baseX,1,-3.63f));}
+if(e||v||n.StartsWith("MiG"))Foil(t,n+d+"root",m,new Vector3(d*.31f,1,2.42f),new Vector3(d*1.39f,1,.27f),new Vector3(d*1.88f,1,-.69f),new Vector3(d*.31f,1,-.66f));
+if(!(b||v)||d==1){
+float x=v||b?0:d*(attack?1.15f:.53f),y=attack?1.57f:.94f;
+Oval(x,y,-2.06f,b?1.23f:.93f,.84f,3.76f,m);
+if(f)Block(t,x,y,-3.89f,.86f,.36f,.72f,rubber);
+else Primitive(PrimitiveType.Cylinder,t,new Vector3(x,y,-3.81f),new Vector3(b?.92f:.69f,.27f,b?.92f:.69f),rubber).transform.localRotation=Quaternion.Euler(90,0,0);}
+if(!v&&!attack)Block(t,d*w*.85f,.92f,1.17f,.49f,.49f,.32f,steel).transform.localRotation=Quaternion.Euler(-15,d*16,0);
+if(!f&&!b)Oval(d*span*.67f,.8f,-.73f,.17f,.17f,2.22f,concrete);
+Oval(d*.63f,.25f,-.65f,.19f,.49f,.49f,rubber);}
+if(v)Oval(0,.53f,1.12f,.93f,.46f,1.72f,steel);
+Oval(0,.24f,2,.17f,.48f,.48f,rubber);return t.gameObject;}
+
+void Roll(Actor a,float meters){
+foreach(var wheel in a.Wheels)wheel.Rotate(Vector3.right,meters*(Jeep(a.Kind)?149:125),Space.Self);}
+void Scrub(Transform parent,Material[] leaves,Material bark){
+var seed=new System.Random(217+arena);
+float Sample()=> (float)seed.NextDouble();
+int count=quality==0?16:quality==1?35:64;
+for(int ix=-5;ix<5;ix++)for(int iz=-5;iz<5;iz++){
+var verts=new List<Vector3>();var ids=new List<int>();
+void Leaf(Vector3 p,Vector3 axis,Vector3 cross){
+int j=verts.Count;verts.Add(p);verts.Add(p+axis*.43f-cross);verts.Add(p+axis);verts.Add(p+axis*.43f+cross);
+ids.AddRange(new[]{j,j+1,j+2,j,j+2,j+3,j+2,j+1,j,j+3,j+2,j});}
+for(int cluster=0;cluster<count;cluster++){
+float x=(ix+Sample())*100,z=(iz+Sample())*100;
+if(Mathf.Abs(x-155*Mathf.Round(x/155))<7||Mathf.Abs(z-155*Mathf.Round(z/155))<7||arena==1&&Mathf.Abs(x-81)<17)continue;
+bool palm=arena!=2&&cluster%19==0&&!bases.Any(home=>FlatDistance(home,new Vector3(x,0,z))<98);
+float y=Elev(x,z),h=palm?4+3*Sample():.22f+Sample()*.57f;
+if(palm)Block(parent,x,y+h*.48f,z,.29f,h,.32f,bark);
+for(int j=0;j<(palm?14:10);j++){
+var ray=Quaternion.Euler(0,Sample()*360,0)*Vector3.forward;
+var axis=ray*(palm?2.87f:.18f+Sample()*.47f)+Vector3.up*(palm?Sample()*2-.86f:Sample()*h);
+Leaf(new Vector3(x,y+(palm?h*.96f:-.04f),z)+ray*(palm?0:Sample()*.71f),axis,Vector3.Cross(ray,Vector3.up)*(palm?.37f:.096f));}}
+if(verts.Count==0)continue;
+var obj=Joint(parent,"Ground cover",0,0,0);var geometry=new Mesh();geometry.SetVertices(verts);geometry.SetTriangles(ids,0);geometry.normals=Enumerable.Repeat(Vector3.up,verts.Count).ToArray();seasonal.Add(geometry);
+obj.gameObject.AddComponent<MeshFilter>().sharedMesh=geometry;obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=leaves[arena==0?2:seed.Next(3)];}}
+System.Collections.IEnumerator Column(GameObject wreck){
+for(int j=0;j<39&&wreck;j++){
+var p=wreck.transform.position;
+if(Near(p)&&Sight(p)){
+float wind=Mathf.Sin(j*.61f);
+var core=p+new Vector3(wind*.68f,.7f,Mathf.Cos(j)*.53f);
+if(j>=2&&j<28){Puff(core,new Color(1,.23f,.028f),2.17f,.63f,6);Puff(core+Vector3.up*.33f,new Color(1,.74f,.22f),1.08f,.38f,4);}
+float height=Mathf.Min(8,j*.74f);
+Puff(core+Vector3.up*1.6f,new Color(.115f,.105f,.094f),2.9f,3.18f,7);
+Puff(p+new Vector3(height*.32f,height,wind),new Color(.22f,.21f,.19f,.68f),3.2f+height*.27f,4.2f,5);}
+yield return new WaitForSeconds(.28f);}
+if(wreck)Destroy(wreck,28);}
+
+int FreeHover(Actor h){
+int i=0;while(actors.Any(u=>!u.Dead&&u.home==h&&u.bay== -2-i))i++;return -2-i;}
+Vector3 Landing(Actor h)=>h.Pos+new Vector3(-19,.22f,17);
+Vector3 Station(Actor h,int bay){
+int j=-2-bay;return h.Pos+new Vector3((j%6-2.5f)*12,15,(j/6-2)*12);}
+void FinishOrder(Actor a){
+a.requested=null;a.Target=null;a.Ordered=false;a.direct=false;a.Route.Clear();a.Waypoint=0;a.Goal=a.Pos;}
+void DetailSite(Actor a){
+var t=a.Root.transform;float half=a.D.Size*.5f;var mat=skins[army[a.Team]];
+if(a.Kind==Kind.Airfield){
+Block(t,-19,.06f,17,14,.15f,14,asphalt);
+foreach(int d in new[]{-1,1}){
+Block(t,-19+d*2,.16f,17,.51f,.04f,6,concrete);
+Block(t,-19+d*6,.16f,17,.19f,.04f,12,amber);
+Block(t,-19,.16f,17+d*6,12,.04f,.19f,amber);}
+Block(t,-19,.16f,17,4,.04f,.52f,concrete);
+for(int j=0;j<4;j++){
+for(int stripe=0;stripe<8;stripe++)Block(t,Lane(j)-5+stripe*1.42f,.18f,-6.48f,.68f,.05f,.41f,amber);
+Block(t,Lane(j),5.51f,-6.23f,11.9f,.15f,.22f,steel);}
+return;}
+if(Role(a.Kind)==Kind.FixedAA||a.Kind==Kind.Defense)return;
+foreach(int d in new[]{-1,1}){
+Block(t,d*(half+.23f),.59f,0,.39f,1.18f,half*1.76f,concrete);
+for(int j=-2;j<=2;j++)Block(t,d*(half+.22f),.75f,j*half*.42f,.48f,1.51f,.28f,steel);
+Block(t,half*d,2.21f,-half,.13f,4.42f,.13f,steel);
+Block(t,half*d,4.46f,-half,.75f,.34f,.49f,steel);
+Block(t,half*d,4.45f,-half-.26f,.59f,.22f,.05f,amber);}
+Block(t,0,.53f,half,.02f+half*2,1.06f,.4f,concrete);
+if(a.Kind==Kind.Factory||a.Kind==Kind.Barracks||a.Kind==Kind.Command){
+for(int j=-4;j<=4;j++)Block(t,j*half*.16f,.12f,-half-1.67f,half*.084f,.05f,.58f,amber).transform.localRotation=Quaternion.Euler(0,34,0);
+for(int j=0;j<4;j++)Block(t,-half+.85f,.43f+j%2*.8f,half-1-j/2,1.33f,.78f,.91f,mat);}
+if(a.Kind==Kind.Command||a.Kind==Kind.Intel){
+Block(t,half-.45f,3.76f,half-.42f,.13f,7.52f,.13f,steel);
+for(int j=0;j<3;j++)Block(t,half-.45f,6+j*.56f,half-.42f,2-j*.38f,.08f,.08f,steel);
+Block(t,half-.45f,7.63f,half-.42f,.19f,.21f,.19f,amber);}
+if(a.Kind==Kind.Power)for(int j=0;j<3;j++){
+Primitive(PrimitiveType.Cylinder,t,new Vector3(-half+.6f+j*1.1f,1,half-.85f),new Vector3(.86f,1,.86f),steel);
+Block(t,-half+.6f+j*1.1f,2.04f,half-.85f,.61f,.12f,.62f,amber);}}
+
+GameObject Battery(Kind k,int team,Transform parent){
+string n=Defs[k].Name;
+var baseFrame=Joint(parent,n,0,0,0);var m=skins[army[team]];
+bool patriot=n=="Patriot",dome=n=="Iron Dome";
+float length=patriot?3.85f:2.94f;
+Block(baseFrame,0,.84f,0,2.6f,.33f,2*length,m);
+foreach(int sideLeg in new[]{-1,1}){
+for(int j=0;j<(patriot?3:2);j++)WheelAt(baseFrame,sideLeg,1.19f,-length+.76f+j*1.04f,.46f,m);
+foreach(int end in new[]{-1,1}){
+Block(baseFrame,sideLeg*1.54f,.65f,end*(length-.35f),1.56f,.18f,.24f,steel);
+Block(baseFrame,sideLeg*2.15f,.46f,end*(length-.35f),.21f,.91f,.21f,steel);
+Block(baseFrame,sideLeg*2.15f,.11f,end*(length-.35f),.56f,.15f,.56f,ash);}
+Block(baseFrame,sideLeg*1.22f,1.08f,0,.12f,.11f,2*length,m);}
+Block(baseFrame,0,1.56f,length-.67f,2.27f,1.1f,1.18f,m);
+for(int i=0;i<8;i++)Block(baseFrame,-.88f+i*.125f,1.6f,length-.062f,.067f,.64f,.05f,steel);
+Block(baseFrame,1.03f,2.4f,length-.53f,.055f,2.85f,.055f,steel);
+var az=Joint(baseFrame,"Launcher_Base",0,1.37f,-.42f);
+Primitive(PrimitiveType.Cylinder,az,Vector3.zero,new Vector3(2.52f,.36f,2.52f),steel);
+foreach(int sign in new[]{-1,1})Block(az,sign*1.13f,1.23f,0,.22f,2.51f,.88f,m).transform.localRotation=Quaternion.Euler(14,0,0);
+var pack=Joint(az,"Canisters",0,2.26f,0);
+pack.localRotation=Quaternion.Euler(dome?-74:patriot?-39:-53,0,0);
+int cols=patriot?2:dome?5:3,rows=dome?4:2;
+float width=2.55f/cols,height=1.98f/rows,depth=patriot?5.52f:3.93f;
+for(int i=0;i<cols*rows;i++){
+float x=(i%cols-(cols-1)*.5f)*width,y=(i/cols-(rows-1)*.5f)*height;
+Block(pack,x,y,0,width*.96f,height*.96f,depth,m);
+foreach(int d in new[]{-1,1})Block(pack,x,y,d*depth*.5f,width*.86f,height*.86f,.066f,steel);
+Block(pack,x,y,depth*.5f+.045f,width*.68f,height*.68f,.036f,rubber);
+Joint(pack,"Port"+i,x,y,depth*.5f+.09f);}
+for(int j=-1;j<=1;j++)Block(pack,0,0,j*depth*.39f,2.62f,2.05f,.11f,steel);
+return baseFrame.gameObject;}
+void Foil(Transform t,string name,Material material,Vector3 a,Vector3 b,Vector3 c,Vector3 d){
+if(!castings.TryGetValue(name,out var shape)){
+Vector3 normal=Vector3.Cross(b-a,c-a).normalized;
+bool flip=Mathf.Abs(normal.y)>.25f?normal.y<0:normal.x<0;
+if(flip)normal=-normal;
+var front=new[]{0,1,2,0,2,3,6,5,4,7,6,4};if(flip)Array.Reverse(front);
+var offset=normal*.042f;
+var uv=new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up};
+var points=new[]{a,b,c,d};
+shape=new Mesh();shape.vertices=points.Select(p=>p+offset).Concat(points.Select(p=>p-offset)).ToArray();shape.uv=uv.Concat(uv).ToArray();
+shape.triangles=front;shape.RecalculateNormals();castings[name]=shape;}
+var part=Joint(t,name,0,0,0);part.gameObject.AddComponent<MeshFilter>().sharedMesh=shape;part.gameObject.AddComponent<MeshRenderer>().sharedMaterial=material;}
+
+void ArmorShell(Transform t,string n,float l,float w,float h,Material m){
+bool namer=n=="Namer",eitan=n=="Eitan",stryker=n=="Stryker",brad=n=="Bradley",box=n=="M113",fahd=n=="Fahd";
+float slope=namer?1.98f:eitan?1.66f:stryker?1.24f:brad?1.63f:box?.65f:.92f;
+float roof=box?.97f:eitan?.74f:namer?.84f:stryker?.79f:.9f;
+string key="Hull "+n;
+if(!castings.TryGetValue(key,out var shell)){
+var points=new List<Vector3>();var uv=new List<Vector2>();var idx=new List<int>();
+Vector3[] Ring(float z,float width,float height){
+float sill=Mathf.Min(height-.12f,1.17f);
+return new[]{new Vector3(-width*.69f,.53f,z),new Vector3(width*.69f,.53f,z),new Vector3(width,.94f,z),new Vector3(width,sill,z),new Vector3(width*roof,height,z),new Vector3(-width*roof,height,z),new Vector3(-width,sill,z),new Vector3(-width,.94f,z)};}
+void Face(Vector3 p,Vector3 q,Vector3 r,Vector3 s){
+int j=points.Count;points.AddRange(new[]{p,q,r,s});uv.AddRange(new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up});idx.AddRange(new[]{j,j+1,j+2,j,j+2,j+3});}
+var rings=new[]{Ring(-l,w*(namer?.91f:1),h),Ring(-l*.54f,w,h),Ring(l-slope,w,h),Ring(l,w*(box?.97f:fahd?.96f:eitan?.74f:.85f),fahd?1.54f:namer?1.14f:1.26f)};
+for(int j=0;j<3;j++)for(int i=0;i<8;i++){int next=(i+1)%8;Face(rings[j][i],rings[j][next],rings[j+1][next],rings[j+1][i]);}
+for(int i=1;i<7;i++){Face(rings[0][0],rings[0][i+1],rings[0][i],rings[0][0]);Face(rings[3][0],rings[3][i],rings[3][i+1],rings[3][0]);}
+shell=new Mesh();shell.SetVertices(points);shell.SetUVs(0,uv);shell.SetTriangles(idx,0);shell.RecalculateNormals();castings[key]=shell;}
+var g=Joint(t,key,0,0,0);g.gameObject.AddComponent<MeshFilter>().sharedMesh=shell;g.gameObject.AddComponent<MeshRenderer>().sharedMaterial=m;
+if(namer||eitan){
+foreach(int sideAxis in new[]{-1,1}){
+Block(t,sideAxis*(w*.68f),h+.12f,-l+.59f,.4f,.28f,.97f,m);
+Block(t,sideAxis*(w*.68f),h+.2f,-l+.97f,.32f,.13f,.26f,glass);}
+for(int j=0;j<7;j++)Block(t,.53f,h+.048f,l-slope-.24f-.118f*j,.76f,.07f,.075f,ash);}
+if(stryker||box){
+Block(t,0,h+.04f,-l*.39f,w*1.16f,.07f,1.32f,m);
+Block(t,0,h+.085f,-l*.39f,.053f,.028f,1.31f,steel);}
+if(brad)for(int j=0;j<6;j++)Block(t,.62f,h+.04f,l-1.79f-.12f*j,.8f,.07f,.075f,steel);
+if(fahd)foreach(int sign in new[]{-1,1}){
+Block(t,sign*.54f,2.041f,l-.54f,.94f,.847f,.083f,glass).transform.localRotation=Quaternion.Euler(-45,0,0);
+Block(t,sign*1.234f,2.02f,l-1.47f,.087f,.5f,.84f,glass);}}
+
+bool ArmorThreat(Actor enemy)=>Role(enemy.Kind)==Kind.Tank||Role(enemy.Kind)==Kind.APC;
+bool Shields(Actor soldier,Actor shield,Vector3 origin){
+if(shield==null||shield.Dead||shield.Team!=soldier.Team||Role(shield.Kind)!=Kind.Tank)return false;
+Vector3 ray=origin-soldier.Pos,offset=shield.Pos-soldier.Pos;ray.y=offset.y=0;
+float length=ray.magnitude;if(length<1||offset.magnitude>7)return false;
+float forward=Vector3.Dot(offset,ray/length);
+return forward>1&&forward<length&&Vector3.Cross(offset,ray/length).magnitude<shield.D.Radius+.56f;}
+float Shelter(Actor unit,Shot shot){
+if(!Foot(unit.Kind)||shot.source.D.Air||!ArmorThreat(shot.source)||!Shields(unit,unit.coverTank,shot.Start))return 1;
+return shot.Splash>0?.74f:.53f;}
+bool SeekShelter(Actor a,float dt){
+if(!Foot(a.Kind)||a.direct||a.bombard||a.guard>0||time<a.holdOff||a.Ordered&&a.Target==null){a.coverTank=null;return false;}
+if(time>=a.assess){
+a.assess=time+.34f;
+var danger=actors.Where(e=>!e.Dead&&ArmorThreat(e)&&CanTarget(a,e)&&FlatDistance(a.Pos,e.Pos)<38).OrderBy(e=>FlatDistance(a.Pos,e.Pos)).FirstOrDefault();
+a.coverThreat=danger;
+if(danger!=null){
+if(a.coverTank==null||a.coverTank.Dead||FlatDistance(a.Pos,a.coverTank.Pos)>17||a.coverTank.Moving)
+a.coverTank=actors.Where(b=>!b.Dead&&b.Team==a.Team&&Role(b.Kind)==Kind.Tank&&b.exit<=0&&!b.Moving&&FlatDistance(a.Pos,b.Pos)<14&&actors.Count(other=>!other.Dead&&other.coverTank==b)<3).OrderBy(b=>FlatDistance(a.Pos,b.Pos)).FirstOrDefault();
+}else a.coverTank=null;}
+var tank=a.coverTank;var threat=a.coverThreat;
+if(tank==null||tank.Dead||tank.Moving||threat==null||threat.Dead||!CanTarget(a,threat)){
+if(a.seeking){a.Route.Clear();a.seeking=false;}return false;}
+var away=tank.Pos-threat.Pos;away.y=0;if(away.sqrMagnitude<1)return false;away.Normalize();
+var across=Vector3.Cross(Vector3.up,away);
+int index=0;foreach(var mate in actors){if(mate==a)break;if(!mate.Dead&&mate.coverTank==tank)index++;}
+var goal=tank.Pos+away*(tank.D.Radius*1.28f+2.04f)+across*(index==0?2.14f:index==1?-2.14f:0);
+if(blocked[ClampCell(goal.x),ClampCell(goal.z)]){a.coverTank=null;return false;}
+a.Target=threat;a.Ordered=false;
+if(FlatDistance(a.Pos,goal)>1.12f){
+if(!a.seeking||FlatDistance(a.Goal,goal)>1.45f||a.Waypoint>=a.Route.Count){
+SetGoal(a,goal,false);if(a.Route.Count>0)a.Route.RemoveAt(a.Route.Count-1);
+if(Vector3.Dot(a.Pos-tank.Pos,away)<0&&FlatDistance(a.Pos,tank.Pos)<10){
+var flank=tank.Pos+across*(Vector3.Dot(a.Pos-tank.Pos,across)<0?-5:5);
+if(!blocked[ClampCell(flank.x),ClampCell(flank.z)]){a.Route.Clear();a.Route.Add(flank);}}
+a.Route.Add(goal);a.seeking=true;}
+MoveActor(a,dt);return true;}
+a.seeking=false;a.Route.Clear();PlayInfantry(a,false);
+if(FlatDistance(a.Pos,threat.Pos)>a.D.Range+threat.D.Radius)return true;
+return false;}
 
 }
 }
